@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DriveGuard Q — Driver Cancel UI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="state-ALERT" data-page="phone">
+  <div class="phone-shell">
+    <header class="card" style="padding: 14px;">
+      <div class="card-header" style="margin-bottom: 6px;">
+        <strong>DriveGuard Q</strong>
+        <span id="conn-pill" class="pill">CONNECTING</span>
+      </div>
+      <div class="toolbar" style="justify-content: space-between;">
+        <span id="mode-pill" class="pill mode-CAR">
+          <span class="pill-dot"></span>
+          <span id="mode-text">CAR MODE</span>
+        </span>
+        <button id="audio-btn" class="btn" type="button">Arm Audio</button>
+      </div>
+    </header>
+
+    <section class="card phone-status-box">
+      <div id="phone-kicker" class="card-kicker">Driver Safety Status</div>
+      <h1 id="phone-state" class="hero-state" style="font-size: 2.3rem;">ALERT</h1>
+      <p id="phone-note" class="hero-note">Monitoring active</p>
+
+      <div id="phone-countdown-box" class="hidden" style="display: grid; gap: 12px;">
+        <div id="phone-countdown-num" class="countdown-num">10</div>
+        <div class="bar-track" style="height: 14px;">
+          <div id="phone-countdown-bar" class="bar-fill" style="width: 100%; background: #dc2626;"></div>
+        </div>
+      </div>
+
+      <button id="phone-cancel-btn" class="btn btn-cancel-huge hidden" type="button">
+        I'M OK — CANCEL SOS
+      </button>
+
+      <button id="phone-reset-btn" class="btn hidden" type="button">
+        Reset After SOS (Demo)
+      </button>
+    </section>
+
+    <footer class="card" style="padding: 12px 14px;">
+      <div class="kv-list" style="grid-template-columns: 1fr 1fr;">
+        <div class="kv-item"><span>Vision</span><span id="phone-vision">alert</span></div>
+        <div class="kv-item"><span>IMU Peak</span><span id="phone-gpeak">1.02 G</span></div>
+      </div>
+      <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center;">
+        <span id="tg-status-pill" class="pill">OFFLINE-ONLY</span>
+        <a class="btn" href="/">Full Dashboard</a>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

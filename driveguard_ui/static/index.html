@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DriveGuard Q — Live Safety Cockpit</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="state-ALERT" data-page="dashboard">
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <h1 class="brand-title">DriveGuard Q — Ninja Lead Edition</h1>
+        <div class="brand-sub">UNO Q Dual-Brain Safety Telemetry</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <span id="mode-pill" class="pill mode-CAR">
+        <span class="pill-dot"></span>
+        <span id="mode-text">CAR MODE</span>
+      </span>
+      <span id="conn-pill" class="pill">CONNECTING</span>
+      <button id="audio-btn" class="btn" type="button">Arm Audio Alarm</button>
+      <a class="btn" href="/phone">Phone Cancel UI</a>
+      <button id="toggle-sim-btn" class="btn" type="button">Demo Controls</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-grid">
+      <article class="card hero-card">
+        <div>
+          <div class="card-header">
+            <span class="card-kicker">Active System State</span>
+            <span id="pothole-badge" class="badge-pothole hidden">POTHOLE FILTERED</span>
+          </div>
+          <h2 id="hero-state" class="hero-state">ALERT</h2>
+          <p id="hero-note" class="hero-note">System ready — Car Mode active</p>
+        </div>
+
+        <div class="fusion-strip">
+          <div class="kv-item"><span>Active Pipeline</span><span id="hero-pipeline">Vision Primary</span></div>
+          <div class="kv-item"><span>Offline Safety</span><span>Local Edge AI + Log</span></div>
+        </div>
+
+        <div class="hero-meta">
+          <div>
+            <div class="meta-label">Audio Alarm</div>
+            <div id="alarm-state" class="meta-value">STANDBY</div>
+          </div>
+          <div>
+            <div class="meta-label">LED Matrix State</div>
+            <div id="led-state-text" class="meta-value">ALERT</div>
+          </div>
+          <div>
+            <div class="meta-label">Crash Countdown</div>
+            <div id="countdown-inline" class="meta-value">10s READY</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card led-card">
+        <div class="card-header">
+          <span class="card-kicker">UNO Q 8x12 LED Matrix Mirror</span>
+          <span id="led-badge" class="pill">OK</span>
+        </div>
+        <div id="led-matrix" class="led-matrix" aria-label="UNO Q LED Matrix Preview"></div>
+      </article>
+    </section>
+
+    <section class="sensor-grid">
+      <article class="card">
+        <div class="card-header">
+          <span class="card-kicker">Model 1 — Vision (driveguard-vision)</span>
+          <span id="vision-light" class="pill">LIGHTING OK</span>
+        </div>
+        <div class="metric-row">
+          <span id="vision-label" class="metric-main">alert</span>
+          <span id="vision-conf" class="metric-sub">96%</span>
+        </div>
+        <div class="bar-track">
+          <div id="vision-bar" class="bar-fill" style="width: 96%"></div>
+        </div>
+        <div class="kv-list">
+          <div class="kv-item"><span>Primary Sensor</span><span>Camera</span></div>
+          <div class="kv-item"><span>Fallback Rule</span><span>ninja_lead -> IMU</span></div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-kicker">Model 2 — Modulino IMU (driveguard-imu)</span>
+          <span id="imu-still" class="pill">MOVING</span>
+        </div>
+        <div class="metric-row">
+          <span id="imu-label" class="metric-main">normal_ride</span>
+          <span id="imu-conf" class="metric-sub">94%</span>
+        </div>
+        <div class="bar-track">
+          <div id="imu-bar" class="bar-fill" style="width: 94%"></div>
+        </div>
+        <div class="kv-list">
+          <div class="kv-item"><span>Peak Impact</span><span id="imu-gpeak">1.02 G</span></div>
+          <div class="kv-item"><span>2-Stage Filter</span><span id="imu-stage">ARMED</span></div>
+        </div>
+      </article>
+    </section>
+
+    <section id="sim-drawer" class="card sim-drawer">
+      <div class="card-header">
+        <span class="card-kicker">Mock State Simulator (Rehearsal & Offline Testing)</span>
+        <span class="card-kicker">Acts 1 - 3</span>
+      </div>
+      <div class="sim-grid">
+        <button class="btn" data-scenario="parked" type="button">Parked</button>
+        <button class="btn" data-scenario="car_alert" type="button">Act 1: Car Alert</button>
+        <button class="btn btn-warn" data-scenario="car_drowsy" type="button">Act 1: Car Drowsy</button>
+        <button class="btn btn-warn" data-scenario="ninja_imu" type="button">Act 2: Ninja Lead Mode</button>
+        <button class="btn btn-warn" data-scenario="ninja_drowsy" type="button">Act 2: IMU Head Nod</button>
+        <button class="btn" data-scenario="pothole_rejected" type="button">Act 3: Pothole Rejected</button>
+        <button class="btn btn-danger" data-scenario="crash_countdown" type="button">Act 3: Crash 10s Countdown</button>
+        <button class="btn" data-scenario="cancel" type="button">Cancel / Reset Safe</button>
+        <button class="btn btn-danger" data-scenario="crash_sos" type="button">Instant SOS</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <span class="card-kicker">Offline Emergency Log & Telegram SOS</span>
+          <span id="tg-status-pill" class="pill" style="margin-left: 8px;">OFFLINE-ONLY</span>
+        </div>
+        <div class="toolbar">
+          <button id="test-sos-btn" class="btn btn-warn" type="button">Test SOS Log</button>
+          <button id="clear-log-btn" class="btn" type="button">Clear Log</button>
+        </div>
+      </div>
+      <div id="log-list" class="log-list">
+        <div class="log-empty">No emergency incidents recorded yet.</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="crash-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+    <div class="overlay-box">
+      <div class="card-kicker">2-Stage Crash Impact Confirmed</div>
+      <h2 id="overlay-title" style="margin: 0; font-size: 1.65rem;">Sending SOS in...</h2>
+      <div id="overlay-countdown" class="countdown-num">10</div>
+      <div class="bar-track" style="height: 14px;">
+        <div id="overlay-bar" class="bar-fill" style="width: 100%; background: #dc2626;"></div>
+      </div>
+      <p id="overlay-info" class="hero-note">Tap below if this was a false alarm.</p>
+      <button id="overlay-cancel-btn" class="btn btn-cancel-huge" type="button">I'M OK — CANCEL SOS</button>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
