@@ -50,35 +50,38 @@ flowchart TD
 
 ## 3. Locked Shared Contracts (Read Before Coding!)
 
-Locking these names now lets all 4 members build and test independently without merge conflicts.
+Locking these names and payloads now lets all 4 members (**Kiên, Hưng, Hùng, Thịnh**) build and test independently without merge conflicts.
 
-### A. Edge Impulse Model 1 — Vision (`driveguard-vision`)
-- **Input:** Laptop Webcam frames (`96x96` RGB or Grayscale, MobileNetV2 Transfer Learning, INT8 quantized)
+### A. Edge Impulse Model 1 — Vision (`driveguard-vision`, Owner: Kiên)
+- **Input & Signals:** Webcam frames (`96x96` RGB/Grayscale MobileNetV2 INT8, plus optional eye-state / head-pose / lighting check if needed) streamed via USB webcam on UNO Q or laptop webcam bridge (`adb forward :8070`).
 - **Exact Class Labels (4):**
   1. `alert` — face visible, eyes open, looking forward
   2. `drowsy` — eyes closed / heavy blink / yawning
-  3. `ninja_lead` — face mask + dark sunglasses (or covered face)
+  3. `ninja_lead` — face mask + dark sunglasses (or covered face → triggers IMU fallback)
   4. `no_driver` — empty seat / no rider present
-- **Dataset Plan (Free Public + Custom):**
+- **Dataset & Validation Plan:**
   - Download ~300 images/class from Kaggle (*Driver Drowsiness Dataset* / *MRL Eye Dataset* for `alert` and `drowsy`).
   - **Mandatory:** Capture **30+ webcam photos per class from ALL 4 teammates** in room lighting, especially wearing real face masks + dark sunglasses for `ninja_lead`.
+  - Develop and validate on laptop first (verify ARM/Docker FPS if using any landmark/MediaPipe pre-checks), then deliver model/module to **Hùng (C)** for UNO Q deployment.
 
-### B. Edge Impulse Model 2 — IMU (`driveguard-imu`)
+### B. Edge Impulse Model 2 — IMU (`driveguard-imu`, Owner: Hưng)
 - **Input:** Modulino Movement (`ax, ay, az, gx, gy, gz` at `50 Hz` or `100 Hz`, Window `1500 ms`, Stride `150–200 ms`, Spectral Analysis + Classifier)
-- **Exact Class Labels (4):**
+- **Exact Class Labels (4–5 max):**
   1. `idle_parked` — stationary / engine off
-  2. `normal_ride` — normal riding vibration, turns, and simulated pothole bumps
+  2. `normal_ride` — normal riding vibration, turns, pothole bumps, and negative anti-false-positive movements (`lắc đầu` / head shake, `gõ mũ` / helmet adjustment)
   3. `drowsy_nod` — forward/sideways micro-sleep head nod + recovery jerk
   4. `crash_impact` — sharp impact spike followed by tilt/stillness
+  - *Team Decision Note:* Confirm with **Hùng (C)** & **Thịnh (D)** whether `gõ mũ` (helmet tap) is kept inside `normal_ride` as a negative sample or split out as a dedicated hands-free SOS-cancel gesture. Keep **2-stage crash verification** (high-G spike + ~2s post-impact tilt/stillness) as deterministic threshold logic in **System (Hùng)**.
 - **Dataset Plan:**
-  - Record **directly on our Modulino Movement** (4 teammates × 15–20 reps per class = ~15 minutes total) so orientation and sensitivity match the demo board 100%.
+  - Record **directly on our Modulino Movement** (4 teammates × 15–20 reps per class = ~15–20 minutes total) so orientation and sensitivity match the demo board 100%.
 
-### C. `Bridge` RPC Contract (Python MPU ↔ Zephyr MCU)
+### C. `Bridge` RPC Contract (Python MPU ↔ Zephyr MCU, Owner: Hùng)
 - **MCU provides (`Bridge.provide`):**
   - `set_led_state(state: str)` — accepted values: `"PARKED"`, `"ALERT"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
   - `get_imu_sample()` *(or MCU streams IMU window/events to MPU via `Bridge.call("imu_sample", ...)`)* — keep the method name and JSON/CSV payload format identical in `python/main.py` and `sketch/sketch.ino`.
 
 ### D. Ports, Secrets & UNO Q Handover Rule
+- **Single Deployment Owner:** **Hùng (C)** is the sole owner of `adb push` / Arduino App Lab deployment on the shared UNO Q so teammates never overwrite each other's files.
 - **Ports (`app.yaml` + `adb forward`):**
   - `8070`: Laptop webcam/mic WebSocket stream into UNO Q
   - `8080`: Local Phone Cancel UI & Live Telemetry Dashboard
@@ -87,41 +90,80 @@ Locking these names now lets all 4 members build and test independently without 
 - **Mandatory UNO Q Workflow:**
   - Always edit locally under `ArduinoApps/<app_name>/`, push to `/home/arduino/ArduinoApps/<app_name>/` via `adb push`, and **always stop the app** (`adb shell arduino-app-cli app stop ...`) when finished testing so we start cleanly by pressing **Run** in Arduino App Lab.
 
+### E. Locked JSON Interfaces (`A/B → C → D`)
+- **Vision → System (`A → C`):**
+  ```json
+  {"label": "alert|drowsy|ninja_lead|no_driver", "confidence": 0.0, "low_light": false, "ts": 0}
+  ```
+- **IMU → System (`B → C`):**
+  ```json
+  {"label": "idle_parked|normal_ride|drowsy_nod|crash_impact", "confidence": 0.0, "g_peak": 0.0, "ts": 0}
+  ```
+- **System → Web UI / Notifier (`C → D`):**
+  ```json
+  {"state": "PARKED|ALERT|DROWSY|NINJA_IMU|CRASH_COUNTDOWN|SOS", "mode": "CAR|NINJA_IMU", "countdown": 10, "vision": {}, "imu": {}}
+  ```
+
 ---
 
-## 4. Equal 4-Member Work Split & Checklists
+## 4. Team Roles, Hardware Handover & Checklists
 
-### Member 1 — Vision & "Ninja Lead" ML Lead
+### Role Overview
+| Member | Role | Core Ownership | Primary Interfaces |
+| :--- | :--- | :--- | :--- |
+| **Kiên** | **A. Camera & Vision ML** | Eye state, head pose, lighting check, `ninja_lead` detection, laptop/USB camera input, Tests 1–3 | Outputs `A → C` JSON + Vision model/module |
+| **Hưng** | **B. Modulino IMU & Sensor ML** | Modulino data collection, Edge Impulse IMU model (`drowsy_nod`, `crash_impact`, `lắc đầu`, `gõ mũ`), Tests 4–5 | Outputs `B → C` JSON + `.eim` / IMU params |
+| **Hùng** | **C. Core System & UNO Q Lead** | Single UNO Q deployment owner, Zephyr `sketch.ino` + LED Matrix + Bridge RPC, Python fusion state machine & 2-stage crash logic, full integration | Consumes `A`, `B`; calls `D` hooks (`update_state`, `trigger_sos`) |
+| **Thịnh** | **D. Product, Web UI, Alarm, SOS & Pitch** | Phone Cancel UI & Dashboard (`:8080`), Audio wake-up alarm, Telegram SOS Bot + Offline Emergency Log, Mock Simulator, Rubric, Results Table (`Tests 1–5`), Slides, Demo Script & Props | Consumes `C → D` JSON; provides standalone UI + Notifier module |
+
+> **1-Board Hardware Schedule (Avoid Contention):**
+> 1. **Phase 1 (~20–30 min):** **Hưng (B)** holds the UNO Q + Modulino first to record IMU data with all 4 teammates and upload to Edge Impulse.
+> 2. **Phase 2:** Board transfers to **Hùng (C)** as the **single deployment owner** (`adb push` / Arduino App Lab) for Zephyr sketch, Bridge RPC, and integration.
+> 3. Meanwhile, **Kiên (A)** validates Vision on laptop, **Hưng (B)** trains/tunes IMU in browser, and **Thịnh (D)** builds & tests Web UI + Alarm + Telegram SOS against a **Mock State Simulator**.
+
+### Role A — Kiên (Camera & Vision ML)
 - [ ] Create Edge Impulse Vision project (`driveguard-vision`) with exact labels: `alert`, `drowsy`, `ninja_lead`, `no_driver`.
-- [ ] Curate ~300 images/class from Kaggle (*Driver Drowsiness Dataset* / *MRL Eye*).
-- [ ] Run a 10-minute webcam photo session with all 4 teammates (including real mask + sunglasses for `ninja_lead`).
-- [ ] Train MobileNetV2 (INT8), tune confidence threshold, export confusion matrix + F1-score + latency screenshot for pitch slides.
-- [ ] Deliver `.eim` / model config + label map to Member 3.
+- [ ] Curate ~300 images/class from Kaggle (*Driver Drowsiness Dataset* / *MRL Eye*) + capture **30+ webcam photos/class from all 4 teammates** (including real mask + dark sunglasses for `ninja_lead`).
+- [ ] Implement & validate eye state, head-pose, lighting handling, and `ninja_lead` occlusion detection on laptop first (confirm ARM/Docker FPS if using landmark pre-checks).
+- [ ] Finalize camera stream path to UNO Q (USB webcam or laptop stream via `adb forward :8070`).
+- [ ] Run **Tests 1, 2, 3**; export confusion matrix, F1-score, and latency metrics for Thịnh's results table & pitch slides.
+- [ ] Deliver exported `.eim` / Python inference module conforming to the locked `A → C` JSON contract to **Hùng (C)** (do not push independently over Hùng's board files).
 
-### Member 2 — Modulino IMU ML & Zephyr MCU Lead
-- [ ] Collect Modulino Movement dataset across all 4 teammates (`idle_parked`, `normal_ride`, `drowsy_nod`, `crash_impact`).
-- [ ] Train Edge Impulse IMU model (`driveguard-imu`, Spectral Analysis + Classifier) and capture F1/latency metrics for slides.
+### Role B — Hưng (Modulino Movement IMU & Sensor ML)
+- [ ] Hold UNO Q + Modulino first (~20–30 min) to collect IMU dataset across all 4 teammates (`idle_parked`, `normal_ride`, `drowsy_nod`, `crash_impact`, plus `lắc đầu` & `gõ mũ` per agreed class plan), then hand board to **Hùng (C)**.
+- [ ] Train Edge Impulse IMU model (`driveguard-imu`, Spectral Analysis + Classifier) in browser and capture F1/latency metrics for slides.
+- [ ] Confirm with **Hùng (C)** & **Thịnh (D)** whether `gõ mũ` is a negative anti-false-positive sample or a hands-free SOS-cancel trigger.
+- [ ] Run **Tests 4, 5** (head-nod micro-sleep, pothole/head-shake/helmet-tap false-alarm check, crash impact) and share metrics with **Thịnh (D)**.
+- [ ] Deliver exported `.eim` / IMU inference config conforming to the locked `B → C` JSON contract to **Hùng (C)**.
+
+### Role C — Hùng (UNO Q Core System, Bridge RPC & Integration)
+- [ ] Act as **single UNO Q deployment owner** (`adb push` / Arduino App Lab; always run `arduino-app-cli app stop` when done).
 - [ ] Implement `sketch/sketch.ino` (`sketch/sketch.yaml` with `arduino:zephyr`):
-  - Poll Modulino Movement over Qwiic/I2C at consistent rate (`50–100 Hz`).
-  - Implement `Bridge.provide("set_led_state", ...)` and custom LED Matrix frames (`PARKED`, `ALERT`, `DROWSY`, `NINJA_IMU`, `CRASH_COUNTDOWN`, `SOS`).
-- [ ] Verify non-blocking LED animations so IMU polling never stalls.
-
-### Member 3 — Python State Machine, Alarm & Phone Alert Lead
-- [ ] Scaffold `ArduinoApps/driveguard-q/` (`app.yaml`, `python/main.py`) + laptop webcam/audio bridge (`adb forward tcp:8070 tcp:8070`).
-- [ ] Implement the core fusion state machine:
-  - `alert` / `drowsy` → audio wake-up alarm + `set_led_state("DROWSY")`
+  - Poll Modulino Movement over Qwiic/I2C at consistent `50–100 Hz`.
+  - Implement `Bridge.provide("set_led_state", ...)` and non-blocking LED Matrix frames (`PARKED`, `ALERT`, `DROWSY`, `NINJA_IMU`, `CRASH_COUNTDOWN`, `SOS`) so IMU polling never stalls.
+- [ ] Scaffold `ArduinoApps/driveguard-q/` (`app.yaml`, `python/main.py`) and implement the Python fusion state machine:
+  - `alert` / `drowsy` → alarm + `set_led_state("DROWSY")`
   - `ninja_lead` detected → auto-switch to `NINJA_IMU` mode and monitor IMU `drowsy_nod`
-  - 2-stage crash logic (`crash_impact` + post-impact tilt/stillness) → 10-second `CRASH_COUNTDOWN`
-- [ ] Build Phone Web UI on port `8080` showing live mode, confidence, and big **"I'M OK — CANCEL"** button.
-- [ ] Wire Telegram Bot alert (using env vars `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID`) + **offline local Emergency Log fail-safe**.
-- [ ] *(Stretch Goal if ahead of schedule)* Add Day 1 Wake Word `"im_ok"` for hands-free glove-friendly crash cancellation.
+  - Deterministic **2-stage crash verification** (high-G `crash_impact` spike + ~2s post-impact tilt/stillness) → 10-second `CRASH_COUNTDOWN`.
+- [ ] Wire state updates and SOS trigger into **Thịnh's (D)** Web UI / Notifier module (`update_state(...)` / `trigger_sos(...)`) and lead end-to-end integration on UNO Q.
 
-### Member 4 — Integration, QA, Stage Props & Pitch Lead
-- [ ] Coordinate the 16:30 Hackathon Kick-off rubric check and ensure our solution ticks every judging criterion.
-- [ ] Source stage props: **medical/cloth face mask**, **dark sunglasses**, **cap/helmet** to mount Modulino, and **secondary phone** for live Telegram + Cancel UI demo.
-- [ ] Stress-test pothole false alarms, noisy-room audio, and offline mode (disconnect Wi-Fi and verify local Emergency Log + LED `SOS` still fire cleanly).
-- [ ] Build the **5-minute Pitch Deck** (Problem, Vietnam Ninja Lead Insight, Dual-Brain UNO Q Architecture, Edge Impulse Metrics, Impact/Business Model).
-- [ ] Record a **60-second backup demo video** (emergency fail-safe only) and organize **3 timed full rehearsals** (`5:00` pitch + `3:00` demo + `4:00` Q&A).
+### Role D — Thịnh (Product, Web UI, Alarm, SOS & Pitch)
+- [ ] Build **Phone Cancel UI & Live Telemetry Dashboard** on port `8080` showing live mode (`CAR` vs `NINJA_IMU`), model confidence, emergency log, countdown popup, and big **"I'M OK — CANCEL"** button.
+- [ ] Implement **Audio Wake-Up Alarm** (browser/Web UI audio) and standalone **Telegram SOS Bot + Offline Local Emergency Log** Python module (using env vars `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` only—zero hardcoded secrets).
+- [ ] Build a **Mock State Simulator** so Web UI, alarm, 10s countdown, and SOS flow can be tested immediately without waiting for hardware or ML models.
+- [ ] Coordinate challenge rubric alignment, compile **Results Table (`Tests 1–5` from Kiên & Hưng)**, and build the **5-minute Pitch Deck**.
+- [ ] Source stage props: **medical/cloth face mask**, **dark sunglasses**, **cap/helmet + Velcro/tape** for Modulino, and **secondary phone** for live Telegram + Cancel UI demo.
+- [ ] Lead stress-testing (pothole false alarms, noisy room, offline Wi-Fi fallback), record a **60-second backup demo video**, and run **3 timed rehearsals** (`5:00` pitch + `3:00` demo + `4:00` Q&A).
+- [ ] *(Stretch Goal if ahead of schedule)* Wire Day 1 Wake Word `"im_ok"` (or integrate B's `gõ mũ`) for hands-free glove-friendly crash cancellation.
+
+### Agreed Test Plan (`Tests 1–5` → Results Table & Demo Verification)
+| Test ID | Owner | Scenario / What It Verifies | Target Output for Results Table (`D`) |
+| :--- | :--- | :--- | :--- |
+| **Test 1** | **Kiên (A)** | Car Mode — Normal vs Drowsy (`alert` vs `drowsy`: closed eyes / yawn) | Precision / F1 / trigger latency |
+| **Test 2** | **Kiên (A)** | Lighting & Head-Pose Robustness (glare, dim room, head turn) | False-positive / miss rate |
+| **Test 3** | **Kiên (A)** | Ninja Lead Occlusion (`ninja_lead`: mask + dark sunglasses → `NINJA_IMU` trigger) | Detection accuracy & switch time |
+| **Test 4** | **Hưng (B)** | IMU Micro-Sleep vs Anti-False-Positive (`drowsy_nod` vs `normal_ride` / potholes / `lắc đầu` / `gõ mũ`) | Nod recall & false-alarm rate |
+| **Test 5** | **Hưng (B)** | Crash Detection & 2-Stage Filter (`crash_impact` + stillness vs sharp bump recovery) | Crash recall & pothole rejection rate |
 
 ---
 
