@@ -76,6 +76,7 @@
   let alarmTimer = null;
   let activeAlarmKind = null;
   let flashPhase = false;
+  let latestState = "ALERT";
 
   function ensureAudioContext() {
     if (!audioCtx) {
@@ -91,13 +92,28 @@
 
   function updateAudioButton() {
     const btn = document.getElementById("audio-btn");
-    if (!btn) return;
-    if (audioArmed) {
-      btn.textContent = PAGE === "phone" ? "Audio Armed" : "Audio Alarm Armed";
-      btn.classList.add("btn-armed");
-    } else {
-      btn.textContent = PAGE === "phone" ? "Arm Audio" : "Arm Audio Alarm";
-      btn.classList.remove("btn-armed");
+    if (btn) {
+      if (audioArmed) {
+        btn.textContent = PAGE === "phone" ? "Audio Armed" : "Audio Alarm Armed";
+        btn.classList.add("btn-armed");
+      } else {
+        btn.textContent = PAGE === "phone" ? "Arm Audio" : "Arm Audio Alarm";
+        btn.classList.remove("btn-armed");
+      }
+    }
+
+    const heroBtn = document.getElementById("hero-action-btn");
+    if (heroBtn) {
+      if (latestState === "CRASH_COUNTDOWN" || latestState === "SOS") {
+        heroBtn.textContent = "I'M OK — CANCEL SOS";
+        heroBtn.className = "btn btn-danger";
+      } else if (audioArmed) {
+        heroBtn.textContent = "Audio Alarm Armed";
+        heroBtn.className = "btn btn-armed";
+      } else {
+        heroBtn.textContent = "Arm Audio Alarm";
+        heroBtn.className = "btn btn-primary";
+      }
     }
   }
 
@@ -247,53 +263,95 @@
     if (el) el.textContent = value;
   }
 
+  function formatLocalTime(isoStr) {
+    if (!isoStr) return "-";
+    const tPart = String(isoStr).split("T")[1] || String(isoStr);
+    return tPart.split("+")[0];
+  }
+
   function renderLogs(logs) {
-    const list = document.getElementById("log-list");
-    if (!list) return;
+    const tbody = document.getElementById("log-tbody");
+    if (!tbody) return;
     if (!Array.isArray(logs) || logs.length === 0) {
-      list.innerHTML = '<div class="log-empty">No emergency incidents recorded yet.</div>';
+      tbody.innerHTML =
+        '<tr><td colspan="5" class="empty-cell">No emergency incidents recorded yet.</td></tr>';
       return;
     }
 
-    list.innerHTML = "";
+    tbody.innerHTML = "";
     logs.forEach(function (item) {
-      const row = document.createElement("div");
-      row.className = "log-item";
+      const tr = document.createElement("tr");
 
+      const tdTime = document.createElement("td");
+      tdTime.className = "tabular";
+      tdTime.textContent = formatLocalTime(item.time_local);
+
+      const tdEvent = document.createElement("td");
+      tdEvent.style.color = "var(--text)";
+      tdEvent.style.fontWeight = "500";
+      const prefix = item.is_test ? "[TEST] " : "";
+      tdEvent.textContent = prefix + (item.state || "SOS") + " (" + (item.source || "system") + ")";
+
+      const tdLoc = document.createElement("td");
+      tdLoc.textContent = (item.mode || "CAR") + " · " + (item.location || "");
+
+      const tdDelivery = document.createElement("td");
       const badge = document.createElement("span");
       const tg = String(item.telegram_status || "offline_only");
       if (tg === "sent") {
-        badge.className = "log-status sent";
+        badge.className = "status-badge ok";
         badge.textContent = "TG SENT";
       } else if (tg.startsWith("failed")) {
-        badge.className = "log-status failed";
+        badge.className = "status-badge danger";
         badge.textContent = "OFFLINE SAVED (TG ERR)";
       } else {
-        badge.className = "log-status offline";
+        badge.className = "status-badge warn";
         badge.textContent = "OFFLINE SAVED";
       }
+      tdDelivery.appendChild(badge);
 
-      const details = document.createElement("div");
-      const testTag = item.is_test ? "[TEST] " : "";
-      details.textContent =
-        testTag +
-        (item.state || "SOS") +
-        " | " +
-        (item.mode || "CAR") +
-        " | " +
-        Number(item.g_peak || 0).toFixed(2) +
-        " G | " +
-        (item.location || "");
+      const tdG = document.createElement("td");
+      tdG.className = "num";
+      tdG.style.color = "var(--text)";
+      tdG.textContent = Number(item.g_peak || 0).toFixed(2) + " G";
 
-      const ts = document.createElement("div");
-      ts.style.color = "var(--muted)";
-      ts.textContent = item.time_local || "";
-
-      row.appendChild(badge);
-      row.appendChild(details);
-      row.appendChild(ts);
-      list.appendChild(row);
+      tr.appendChild(tdTime);
+      tr.appendChild(tdEvent);
+      tr.appendChild(tdLoc);
+      tr.appendChild(tdDelivery);
+      tr.appendChild(tdG);
+      tbody.appendChild(tr);
     });
+  }
+
+  function updateInsetBanner(state, mode, alarmActive) {
+    const badge = document.getElementById("inset-badge");
+    const detail = document.getElementById("inset-detail");
+    if (!badge || !detail) return;
+
+    if (state === "ALERT") {
+      badge.className = "status-badge ok";
+      badge.textContent = "Nominal";
+    } else if (state === "NINJA_IMU") {
+      badge.className = "status-badge warn";
+      badge.textContent = "IMU Fallback";
+    } else if (state === "DROWSY") {
+      badge.className = "status-badge warn";
+      badge.textContent = "Wake Alarm";
+    } else if (state === "CRASH_COUNTDOWN") {
+      badge.className = "status-badge danger";
+      badge.textContent = "Countdown";
+    } else if (state === "SOS") {
+      badge.className = "status-badge danger";
+      badge.textContent = "SOS Active";
+    } else {
+      badge.className = "status-badge muted";
+      badge.textContent = "Parked";
+    }
+
+    const pipeline = mode === "NINJA_IMU" ? "IMU Fallback (Occluded)" : "Vision Primary";
+    const alarmTxt = alarmActive ? "Audio Ringing" : "Audio Standby";
+    detail.textContent = pipeline + " · " + alarmTxt;
   }
 
   function renderSnapshot(snap) {
@@ -303,30 +361,31 @@
     const countdown = Number(snap.countdown ?? 10);
     const vision = snap.vision || {};
     const imu = snap.imu || {};
+    latestState = state;
 
     document.body.className = "state-" + state;
     syncAlarmLoop(state);
+    updateAudioButton();
 
     const modePill = document.getElementById("mode-pill");
     if (modePill) {
       modePill.className = "pill mode-" + mode;
     }
     setText("mode-text", mode === "NINJA_IMU" ? "NINJA LEAD · IMU FALLBACK" : "CAR MODE");
+    setText("sidebar-mode", mode);
+    setText("sidebar-alarm", snap.alarm_active ? "RINGING" : "STANDBY");
 
     const tgPill = document.getElementById("tg-status-pill");
     if (tgPill) {
-      tgPill.textContent = snap.telegram_configured ? "TELEGRAM READY" : "OFFLINE LOG ONLY";
+      tgPill.textContent = snap.telegram_configured
+        ? "TELEGRAM READY + OFFLINE LOG"
+        : "OFFLINE LOG ONLY";
     }
 
     if (PAGE === "dashboard") {
       setText("hero-state", state.replace("_", " "));
       setText("hero-note", snap.status_note || "");
-      setText(
-        "hero-pipeline",
-        mode === "NINJA_IMU" ? "IMU Fallback (Occluded)" : "Vision Primary"
-      );
-      setText("alarm-state", snap.alarm_active ? "RINGING" : "STANDBY");
-      setText("led-state-text", snap.led_state || state);
+      setText("alarm-state", "Alarm: " + (snap.alarm_active ? "RINGING" : "STANDBY"));
       setText(
         "countdown-inline",
         state === "CRASH_COUNTDOWN" ? countdown + "s ACTIVE" : state === "SOS" ? "0s EXPIRED" : "10s READY"
@@ -339,16 +398,24 @@
       }
 
       const vConf = Math.round(Number(vision.confidence || 0) * 100);
+      const iConf = Math.round(Number(imu.confidence || 0) * 100);
+      const gPeak = Number(imu.g_peak || 0).toFixed(2);
+
+      setText("seg-vision", "Vision " + vConf + "%");
+      setText("seg-imu", "IMU " + iConf + "%");
+      setText("seg-gpeak", "Peak " + gPeak + " G");
+      setText("seg-filter", imu.post_impact_still ? "Stage 2 Locked" : "2-Stage Armed");
+      updateInsetBanner(state, mode, snap.alarm_active);
+
       setText("vision-label", vision.label || "unknown");
       setText("vision-conf", vConf + "%");
       setText("vision-light", vision.low_light ? "LOW LIGHT" : "LIGHTING OK");
       const vBar = document.getElementById("vision-bar");
       if (vBar) vBar.style.width = Math.max(0, Math.min(100, vConf)) + "%";
 
-      const iConf = Math.round(Number(imu.confidence || 0) * 100);
       setText("imu-label", imu.label || "unknown");
       setText("imu-conf", iConf + "%");
-      setText("imu-gpeak", Number(imu.g_peak || 0).toFixed(2) + " G");
+      setText("imu-gpeak", gPeak + " G");
       setText("imu-still", imu.post_impact_still ? "STILL / TILTED" : "MOVING");
       setText("imu-stage", imu.post_impact_still ? "STAGE 2 LOCKED" : "ARMED");
       const iBar = document.getElementById("imu-bar");
@@ -364,7 +431,7 @@
       setText("overlay-countdown", String(countdown));
       setText(
         "overlay-info",
-        "Peak Impact: " + Number(imu.g_peak || 0).toFixed(2) + " G — Tap below if you are safe."
+        "Peak Impact: " + gPeak + " G — Tap below if you are safe."
       );
       const oBar = document.getElementById("overlay-bar");
       if (oBar) {
@@ -424,6 +491,7 @@
     const connPill = document.getElementById("conn-pill");
     if (typeof EventSource === "undefined") {
       if (connPill) connPill.textContent = "POLLING";
+      setText("sidebar-conn", "POLLING");
       startFallbackPolling();
       return;
     }
@@ -431,6 +499,7 @@
     const es = new EventSource("/api/events");
     es.onopen = function () {
       if (connPill) connPill.textContent = "LIVE SSE";
+      setText("sidebar-conn", "LIVE SSE");
       stopFallbackPolling();
     };
     es.onmessage = function (ev) {
@@ -441,22 +510,64 @@
     };
     es.onerror = function () {
       if (connPill) connPill.textContent = "RECONNECTING";
+      setText("sidebar-conn", "RETRY");
       startFallbackPolling();
     };
   }
 
+  // --- Section Tabs & Sidebar Nav ---
+  function focusSection(target) {
+    document.querySelectorAll("[data-tab]").forEach(function (el) {
+      el.classList.toggle("active", el.dataset.tab === target);
+    });
+    document.querySelectorAll("[data-nav]").forEach(function (el) {
+      el.classList.toggle("active", el.dataset.nav === target);
+    });
+
+    const simDrawer = document.getElementById("sim-drawer");
+    if (target === "simulator" && simDrawer) {
+      simDrawer.classList.remove("hidden");
+      simDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+
+    const sectionMap = {
+      overview: "overview-section",
+      telemetry: "telemetry-section",
+      activity: "activity-section",
+    };
+    const secId = sectionMap[target];
+    const secEl = secId ? document.getElementById(secId) : null;
+    if (secEl) {
+      secEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
   // --- Wire Controls ---
   function bindEvents() {
+    function toggleAudioArm() {
+      if (audioArmed) {
+        audioArmed = false;
+        stopAlarmLoop();
+        updateAudioButton();
+      } else {
+        armAudio();
+        playTone(880, 120, "sine", 0.15);
+      }
+    }
+
     const audioBtn = document.getElementById("audio-btn");
     if (audioBtn) {
-      audioBtn.addEventListener("click", function () {
-        if (audioArmed) {
-          audioArmed = false;
-          stopAlarmLoop();
-          updateAudioButton();
+      audioBtn.addEventListener("click", toggleAudioArm);
+    }
+
+    const heroActionBtn = document.getElementById("hero-action-btn");
+    if (heroActionBtn) {
+      heroActionBtn.addEventListener("click", function () {
+        if (latestState === "CRASH_COUNTDOWN" || latestState === "SOS") {
+          postJson("/api/cancel", { reason: "hero_button" });
         } else {
-          armAudio();
-          playTone(880, 120, "sine", 0.15);
+          toggleAudioArm();
         }
       });
     }
@@ -468,6 +579,18 @@
         simDrawer.classList.toggle("hidden");
       });
     }
+
+    document.querySelectorAll("[data-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        focusSection(btn.dataset.tab);
+      });
+    });
+
+    document.querySelectorAll("[data-nav]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        focusSection(btn.dataset.nav);
+      });
+    });
 
     document.querySelectorAll("[data-scenario]").forEach(function (btn) {
       btn.addEventListener("click", function () {

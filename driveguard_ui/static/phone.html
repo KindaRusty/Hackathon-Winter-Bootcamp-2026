@@ -8,8 +8,8 @@
 </head>
 <body class="state-ALERT" data-page="phone">
   <div class="phone-shell">
-    <header class="card" style="padding: 14px;">
-      <div class="card-header" style="margin-bottom: 6px;">
+    <header class="card" style="padding: 14px 16px;">
+      <div class="card-header" style="margin-bottom: 10px;">
         <strong>DriveGuard Q</strong>
         <span id="conn-pill" class="pill">CONNECTING</span>
       </div>
@@ -24,13 +24,13 @@
 
     <section class="card phone-status-box">
       <div id="phone-kicker" class="card-kicker">Driver Safety Status</div>
-      <h1 id="phone-state" class="hero-state" style="font-size: 2.3rem;">ALERT</h1>
+      <h1 id="phone-state" class="hero-state hero-state-accent" style="font-size: 2.3rem;">ALERT</h1>
       <p id="phone-note" class="hero-note">Monitoring active</p>
 
       <div id="phone-countdown-box" class="hidden" style="display: grid; gap: 12px;">
         <div id="phone-countdown-num" class="countdown-num">10</div>
-        <div class="bar-track" style="height: 14px;">
-          <div id="phone-countdown-bar" class="bar-fill" style="width: 100%; background: #dc2626;"></div>
+        <div class="bar-track" style="height: 12px; margin-bottom: 0;">
+          <div id="phone-countdown-bar" class="bar-fill" style="width: 100%; background: #ef4444;"></div>
         </div>
       </div>
 
@@ -43,13 +43,13 @@
       </button>
     </section>
 
-    <footer class="card" style="padding: 12px 14px;">
+    <footer class="card" style="padding: 14px 16px; display: grid; gap: 12px;">
       <div class="kv-list" style="grid-template-columns: 1fr 1fr;">
         <div class="kv-item"><span>Vision</span><span id="phone-vision">alert</span></div>
-        <div class="kv-item"><span>IMU Peak</span><span id="phone-gpeak">1.02 G</span></div>
+        <div class="kv-item"><span>IMU Peak</span><span id="phone-gpeak" class="tabular">1.02 G</span></div>
       </div>
-      <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center;">
-        <span id="tg-status-pill" class="pill">OFFLINE-ONLY</span>
+      <div class="inset-banner" style="padding: 10px 12px;">
+        <span id="tg-status-pill" class="status-badge muted">OFFLINE LOG ONLY</span>
         <a class="btn" href="/">Full Dashboard</a>
       </div>
     </footer>
