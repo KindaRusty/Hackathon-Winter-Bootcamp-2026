@@ -240,8 +240,8 @@ body.alarm-flash {
 }
 
 .hero-state {
-  margin: 0;
-  font-size: clamp(2rem, 4vw, 3.2rem);
+  margin: 8px 0 6px;
+  font-size: clamp(2.4rem, 4.6vw, 3.6rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -250,21 +250,27 @@ body.alarm-flash {
 
 .hero-note {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: 1.08rem;
   color: #d6dfec;
   line-height: 1.45;
+}
+
+.fusion-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 .hero-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
 .meta-label {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-family: var(--font-mono);
   color: var(--muted);
   text-transform: uppercase;
@@ -272,7 +278,7 @@ body.alarm-flash {
 
 .meta-value {
   font-family: var(--font-mono);
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 700;
   margin-top: 4px;
 }
@@ -315,13 +321,14 @@ body.alarm-flash {
 
 .metric-main {
   font-family: var(--font-mono);
-  font-size: 1.55rem;
+  font-size: 1.65rem;
   font-weight: 700;
 }
 
 .metric-sub {
   font-family: var(--font-mono);
-  font-size: 0.9rem;
+  font-size: 1rem;
+  font-weight: 700;
   color: var(--muted);
 }
 
@@ -346,18 +353,18 @@ body.alarm-flash {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px 14px;
-  font-size: 0.88rem;
+  font-size: 0.92rem;
 }
 
 .kv-item {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border-radius: 6px;
   background: var(--surface-2);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.88rem;
 }
 
 .badge-pothole {
@@ -429,9 +436,9 @@ body.alarm-flash {
 }
 
 .sim-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .hidden {
@@ -480,6 +487,10 @@ body.alarm-flash {
   gap: 14px;
 }
 
+.phone-shell .btn {
+  min-height: 44px;
+}
+
 .phone-status-box {
   flex: 1;
   display: flex;
@@ -491,8 +502,13 @@ body.alarm-flash {
 
 @media (max-width: 900px) {
   .hero-grid,
-  .sensor-grid {
+  .sensor-grid,
+  .fusion-strip {
     grid-template-columns: 1fr;
+  }
+
+  .sim-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   }
 
   .hero-meta,

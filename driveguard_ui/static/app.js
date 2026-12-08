@@ -321,6 +321,10 @@
     if (PAGE === "dashboard") {
       setText("hero-state", state.replace("_", " "));
       setText("hero-note", snap.status_note || "");
+      setText(
+        "hero-pipeline",
+        mode === "NINJA_IMU" ? "IMU Fallback (Occluded)" : "Vision Primary"
+      );
       setText("alarm-state", snap.alarm_active ? "RINGING" : "STANDBY");
       setText("led-state-text", snap.led_state || state);
       setText(
@@ -367,6 +371,10 @@
         oBar.style.width = Math.max(0, Math.min(100, (countdown / 10) * 100)) + "%";
       }
     } else if (PAGE === "phone") {
+      setText(
+        "phone-kicker",
+        mode === "NINJA_IMU" ? "Rider Safety Status" : "Driver Safety Status"
+      );
       setText("phone-state", state.replace("_", " "));
       setText("phone-note", snap.status_note || "");
       setText("phone-vision", vision.label || "alert");
