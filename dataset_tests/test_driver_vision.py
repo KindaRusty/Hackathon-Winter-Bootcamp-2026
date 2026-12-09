@@ -53,6 +53,24 @@ class RulesTests(unittest.TestCase):
         self.run_for(.9, eye=.1)
         self.assertEqual(self.message["label"], "drowsy")
 
+    def test_left_and_right_turns_require_two_seconds_and_clear_on_return(self):
+        self.run_for(5)
+        for direction in (-0.45, 0.45):
+            with self.subTest(turn=direction):
+                self.events.clear()
+                self.run_for(.8, turn=direction)
+                self.run_for(1)
+                self.assertNotIn("LOOK_AWAY", self.events)
+                self.run_for(2, turn=direction)  # 20 frames span 1.9 s
+                self.assertFalse(self.vision.info["looking_away"])
+                self.run_for(.1, turn=direction)
+                self.assertTrue(self.vision.info["looking_away"])
+                self.run_for(5, turn=direction)
+                self.assertTrue(self.vision.info["looking_away"])
+                self.assertEqual(self.events.count("LOOK_AWAY"), 1)
+                self.run_for(.1)
+                self.assertFalse(self.vision.info["looking_away"])
+
     def test_sunglasses_switch_to_the_imu_and_back(self):
         self.run_for(4)
         # Face Mesh may draw closed eyes on the lenses: this must not become drowsy

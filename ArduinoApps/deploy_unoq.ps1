@@ -109,11 +109,25 @@ function Build-Stage {
     Copy-Item $UiDir -Destination (Join-Path $Stage 'python\driveguard_ui') -Recurse
     $stagedPython = Join-Path $Stage 'python'
     $stagedCamera = Join-Path $stagedPython 'camera'
+    $runtimeFiles = @('driver_vision.py', 'eye_features.py', 'eye_state.py', 'person.py',
+                      'onnx_landmarks.py', 'camera_profile.json')
     if (-not (Test-Path -LiteralPath (Join-Path $stagedCamera 'driver_vision.py') -PathType Leaf)) {
         New-Item -ItemType Directory -Path $stagedCamera -Force | Out-Null
-        foreach ($item in 'driver_vision.py', 'eye_features.py', 'eye_state.py', 'person.py',
-                          'onnx_landmarks.py', 'camera_profile.json', 'models') {
+        foreach ($item in ($runtimeFiles + 'models')) {
             Copy-Item -LiteralPath (Join-Path $CameraSource $item) -Destination $stagedCamera -Recurse
+        }
+    }
+    foreach ($item in 'benchmark_vision.py', 'benchmark_face.jpg') {
+        if (-not (Test-Path -LiteralPath (Join-Path $stagedCamera $item) -PathType Leaf)) {
+            Copy-Item -LiteralPath (Join-Path $CameraSource $item) -Destination $stagedCamera
+        }
+    }
+    $modelFiles = @('models/detector.onnx', 'models/face_landmark.onnx',
+                    'models/eye_state.onnx', 'models/person.onnx')
+    foreach ($item in ($runtimeFiles + $modelFiles + 'benchmark_vision.py' + 'benchmark_face.jpg')) {
+        $file = Get-Item -LiteralPath (Join-Path $stagedCamera $item) -ErrorAction SilentlyContinue
+        if (-not $file -or $file.PSIsContainer -or $file.Length -eq 0) {
+            throw "Incomplete staged camera: missing or empty $item. Check the camera handoff or dataset_tests."
         }
     }
 

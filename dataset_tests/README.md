@@ -72,16 +72,10 @@ Tên dùng: `Kien`, `HungB`, `HungC`, `Thinh`. Script chỉ lưu số đếm và
 ## Khi có board
 
 1. Chạy `.\ArduinoApps\deploy_unoq.ps1` từ thư mục gốc để đóng gói và chạy app.
-2. Đo tốc độ trong container. Nếu dùng gói bàn giao có `camera/benchmark_vision.py`, gọi script tương ứng trong app để xem log.
-
-   ```python
-   import subprocess, sys
-   from pathlib import Path
-   subprocess.run([sys.executable, "benchmark_vision.py"], cwd=Path(__file__).parent / "camera")
-   ```
-
-3. Mục tiêu từ 8 FPS. Chậm hơn thì giảm `fps` của camera xuống 8 trước, vì luật tính theo giây nên vẫn đúng.
-4. Chạy `laptop_camera.py`, nhắm mắt, đeo kính râm, rồi dừng bộ gửi. Kiểm tra các nhãn `drowsy`, `ninja_lead`, và `ninja_lead` với `confidence` = 0.
+2. Trong thư mục `python/camera` của container trên board, chạy `python3 benchmark_vision.py`. Ghi FPS và P95 của bài đo trên ảnh mẫu. Script deploy đóng gói cả script đo và ảnh.
+3. Trên laptop cắm USB, chạy `.\.driveguard\Scripts\python.exe dataset_tests\laptop_camera.py --host 127.0.0.1 --port 8070 --source 0 --fps 15`. Chỉ chạy một nguồn ảnh. Sender cần báo đã kết nối và log board cần có `configured=ws, primary=laptop`.
+4. Mở `http://localhost:8080/api/state`. Kiểm tra `vision.runtime` là `uno_q`, `camera_source` là `laptop`, và `vision.frames_total` tăng. Nhìn thẳng đến khi `vision.calibrating` chuyển sang `false`. Sau ít nhất 30 giây stream liên tục, ghi `vision.fps_30s` để so với mục tiêu 8 FPS thực trên board.
+5. Nhìn thẳng 5 giây, quay trái 4 giây, nhìn thẳng 4 giây, quay phải 4 giây rồi nhìn thẳng lại. Ghi thời điểm **đầu thực sự quay**, dashboard hiện `DISTRACTED` và LED hiện `!`. Với mỗi hướng, kiểm tra cờ `vision.looking_away` bật sau 2 giây, giữ suốt lượt quay dài và tắt khi nhìn thẳng. Thử thêm một lượt quay dưới 1 giây. Dừng sender và mở lại để kiểm tra mất luồng và phục hồi qua cùng cáp USB.
 
 ## Phần Face Mesh bên dưới (`eye_features.py`)
 

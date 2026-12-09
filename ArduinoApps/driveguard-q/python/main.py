@@ -312,7 +312,8 @@ def start_camera(
 
             service.vision.process = counted_process
         service.start()
-        log.info("Camera VisionService started (primary=%s, phone_inbox=%s)", primary_name, allow_phone)
+        log.info("Camera VisionService started (configured=%s, primary=%s, phone_inbox=%s)",
+                 source, primary_name, allow_phone)
         return service
     except Exception as exc:
         if close_camera is not None:
@@ -392,6 +393,7 @@ class DriveGuardApp:
         self.camera_only = os.environ.get("DRIVEGUARD_CAMERA_ONLY", "0") == "1"
         self._look_away_until = 0.0
         self._look_away_live = False
+        self._camera_calibrating: bool | None = None
         self._look_away_lock = threading.Lock()
         self.fps_meter = VisionFpsMeter()
         self._last_fps_log = time.monotonic()
@@ -423,6 +425,11 @@ class DriveGuardApp:
         }
         now = time.monotonic()
         with self._look_away_lock:
+            if info and "ready" in info:
+                self._camera_calibrating = not info["ready"]
+            else:
+                # Older camera packages signal baseline collection with a zero-confidence alert.
+                self._camera_calibrating = message.get("label") == "alert" and message.get("confidence") == 0
             was_away = self._look_away_live or now < self._look_away_until
             if info and "looking_away" in info:
                 # Live flag from Kiên's DriverCamera: on after the head has been turned for 2 s,
@@ -588,6 +595,7 @@ class DriveGuardApp:
 
         with self._look_away_lock:
             looking_away = (self._look_away_live or now < self._look_away_until) and snap["state"] == "ALERT"
+            calibrating = self.vision is not None if self._camera_calibrating is None else self._camera_calibrating
         cam_source = self.camera_mux.active_source
         fps = self.fps_meter.snapshot()
         if self.vision is not None and now - self._last_fps_log >= FPS_LOG_INTERVAL_S:
@@ -602,6 +610,8 @@ class DriveGuardApp:
             log.info("State -> %s (mode %s, look_away=%s, src=%s)", *key)
         payload = {**snap, "camera_source": cam_source, "vision": dict(snap["vision"])}
         payload["vision"]["looking_away"] = looking_away
+        payload["vision"]["calibrating"] = calibrating
+        payload["vision"]["runtime"] = "uno_q" if ON_BOARD else "laptop"
         payload["vision"].update(fps)
         if now < self._pothole_until:
             payload.update({"pothole_rejected": True, "status_note": self._pothole_note})
