@@ -1,19 +1,19 @@
 # DriveGuard Q — Verification & Results Table (`Tests 1–5`)
 
-> **Owners:** **Kiên (Tests 1–3)**, **Hưng (Tests 4–5)**, **Hùng & Thịnh (End-to-End Integration)**  
-> Fill in measured values after each test run so metrics transfer directly into the Day 4 pitch slides.
+> **Owners:** **Kiên (Tests 1–3 Vision)**, **Hùng & Thịnh (Tests 4–5 IMU Fusion & Crash Logic; 40/40 automated unit tests)**, **Hưng (pending live hardware trials)**  
+> **Automated Suite Verified:** `python -m unittest discover -s tests -v` → **40/40 passing** (`tests/test_fusion.py`: 29, `tests/test_driveguard_ui.py`: 11).
 
 ---
 
-## 1. Model & Sensor Verification (`Tests 1–5`)
+## 1. Model, Sensor & Fusion Verification (`Tests 1–5`)
 
-| Test ID | Owner | Scenario | Dataset / Trials | Accuracy / F1 | False-Alarm Rate | Avg Latency | Status |
+| Test ID | Owner | Scenario | Dataset / Trials | Accuracy / F1 / Coverage | False-Alarm Rate | Avg Latency | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Test 1** | **Kiên (A)** | Car Mode (`alert` vs `drowsy`: closed eyes; yawning not covered) | Photos: 222 closed, 234 open (CEW, people not in training). Live team test: *TBD* | Closed 219/222 (98.6%), open 227/234 (97.0%), AUC 0.997 | 4/234 open eyes called closed | Triggers after 1.5 s closed, by design. UNO Q: *TBD* ms | `[ ]` |
-| **Test 2** | **Kiên (A)** | Lighting & Head-Pose Robustness (glare, dim light, head turn) | 24 recorded clips, 4 people (3 of them also in training), bright / dim / dark, 2,318 frames at 10 FPS. Glare and live test: *TBD* | *TBD* | `drowsy` in 1/24 clips (laughing with eyes shut); wrong `ninja_lead` in 0.7% of frames | UNO Q: *TBD* ms | `[ ]` |
-| **Test 3** | **Kiên (A)** | Ninja Lead Occlusion (`ninja_lead` mask + dark sunglasses → `NINJA_IMU`) | 76 photos with real sunglasses (people not in training); 24 clips with glasses and mask **drawn on**. Real props, live: *TBD* | Real sunglasses 71/76 (93.4%); drawn clips switched 24/24 | 21/4,039 photos without sunglasses called covered | Median switch on drawn clips: 0.7 s sunglasses, 1.5 s mask + sunglasses | `[ ]` |
-| **Test 4** | **Hưng (B)** | IMU Micro-Sleep vs Anti-False-Positive (`drowsy_nod` vs `normal_ride`, potholes, `lắc đầu`, `gõ mũ`) | *TBD* | *TBD* | *TBD* | *TBD* ms | `[ ]` |
-| **Test 5** | **Hưng (B)** | Crash Detection & 2-Stage Filter (`crash_impact` + 2s stillness vs sharp pothole bounce) | *TBD* | *TBD* | *TBD* | *TBD* ms | `[ ]` |
+| **Test 1** | **Kiên (A)** | Car Mode (`alert` vs `drowsy`: closed eyes; yawning not covered) | CEW held-out photos: `222` closed, `234` open (unseen subjects). Live team test: *TBD* | Closed `219/222` (**98.6%**), open `227/234` (**97.0%**), AUC **0.9968** | `4/234` open eyes called closed | Triggers after **1.5 s** closed, by design. UNO Q board FPS: *TBD* | `[~]` |
+| **Test 2** | **Kiên (A)** | Lighting & Head-Pose Robustness (glare, dim light, head turn) + ONNX parity | `24` recorded clips, `4` people (`3` in training), bright / dim / dark, `2,318` frames at 10 FPS; ONNX vs MediaPipe parity across `17,740` frames (`4,495` classified) | ONNX vs MediaPipe eye agreement: **99.956%** (`4,493/4,495`; `100.0%` in dark & dim) | `drowsy` in `1/24` clips (laughing with eyes shut); wrong `ninja_lead` in **0.7%** of frames | UNO Q board FPS: *TBD* | `[~]` |
+| **Test 3** | **Kiên (A)** | Ninja Lead Occlusion (`ninja_lead` mask + dark sunglasses → `NINJA_IMU`) | `76` photos with real sunglasses (unseen subjects); `24` clips with glasses & mask drawn on. Live props: *TBD* | Real sunglasses `71/76` (**93.4%**); drawn clips switched **24/24** | `21/4,039` photos without sunglasses called covered | Median switch on drawn clips: **0.72 s** sunglasses, **1.53 s** mask + sunglasses | `[~]` |
+| **Test 4** | **Hùng (C) & Thịnh (D+B)** *(live trials: Hưng)* | IMU Micro-Sleep vs Anti-False-Positive (`drowsy_nod` vs `normal_ride`, head turns, `lắc đầu`, hard brake, `<200 ms` glance) | Automated deterministic suite (`tests/test_fusion.py`: `7` classifier tests + `12` mode/drowsiness tests). Live board trials: *TBD* | **19/19** automated tests pass (detects flat & tilted-mount `drowsy_nod`; `2`-window confirmation) | **0** false alarms in unit suite across left/right head turns, rapid head shakes, hard braking, and `<200 ms` glances | `1500 ms` window / `200 ms` stride at `50 Hz`; 2-window confirmation. Live trials: *TBD* | `[~]` |
+| **Test 5** | **Hùng (C) & Thịnh (D+B)** *(live trials: Hưng)* | Crash Detection & 2-Stage Anti-Pothole Filter (`≥ 2.8 g` spike + `≥ 45°` tilt + `2.0 s` stillness vs upright pothole stop & continued ride) | Automated deterministic suite (`tests/test_fusion.py`: `10` crash/pothole tests). Live board trials: *TBD* | **10/10** automated tests pass (confirms tilt+stillness crash & `≥ 6.5 g` severe frontal override; latches `CRASH_COUNTDOWN`) | **0** false crash triggers across pothole+motion, pothole+upright-stop (`1.5 s` reject), and parked-bump tests | `0.3 s` settle + `2.0 s` stillness verify (`~2.3 s` post-impact). Live trials: *TBD* | `[~]` |
 
 ---
 
@@ -21,8 +21,9 @@
 
 | Check | Owner | Expected Behavior | Measured Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Car Wake-Up Alarm** | Hùng + Thịnh | `DROWSY` triggers LED Matrix warning + browser audio alarm | *TBD* | `[ ]` |
-| **Ninja Lead Auto-Switch** | Kiên + Hùng | Putting on mask + sunglasses switches dashboard to `NINJA_IMU` | *TBD* | `[ ]` |
-| **Crash False-Alarm Cancel** | Hùng + Thịnh | 10s countdown opens on `/phone`; tapping **"I'M OK — CANCEL"** stops SOS and writes **0** SOS alerts | Verified in unit tests (`mock`); pending live board | `[ ]` |
-| **SOS + Telegram Delivery** | Thịnh | Uncancelled 10s countdown locks LED `SOS`, logs incident, and sends Telegram alert | *TBD* | `[ ]` |
-| **Offline Wi-Fi Fail-Safe** | Thịnh | With Wi-Fi disconnected, SOS still locks LED `SOS` and saves incident to `data/emergency_log.jsonl` | Verified in unit tests (`offline_only`); pending stage test | `[ ]` |
+| **Car Wake-Up Alarm** | Kiên + Hùng + Thịnh | `DROWSY` triggers LED Matrix warning + browser audio alarm | Verified `LOOK_AWAY` / `drowsy` state push & frame normalization in `test_8_unoq_main_look_away_and_frame_normalization`; pending live stage run | `[~]` |
+| **Ninja Lead Auto-Switch & Multi-Camera** | Kiên + Hùng + Thịnh | Putting on mask + sunglasses switches to `NINJA_IMU`; HTTPS `/phone` (`:8443`) & laptop (`:8070`) auto-switch | Verified `test_10_multisource_camera_auto_switch` & `test_9_frame_upload_and_https_server` (`11/11` UI tests pass); pending live stage run | `[~]` |
+| **8×13 LED Matrix Mirror & IMU Fusion UI** | Hùng + Thịnh | Web dashboard renders live 8×13 LED mirror synchronized with UNO Q states & IMU events | Verified in `test_11_imu_events_and_full_fusion_ui`; pending live board run | `[~]` |
+| **Crash False-Alarm Cancel** | Hùng + Thịnh | `10 s` countdown opens on `/phone`; tapping **"I'M OK — CANCEL"** stops SOS and writes **0** SOS alerts | Verified in `test_4_cancel_restores_ninja_imu_and_skips_sos_log`; pending live board run | `[~]` |
+| **SOS + Telegram Delivery** | Thịnh | Uncancelled `10 s` countdown locks LED `SOS`, logs incident once, and sends Telegram alert | Verified single-fire SOS & notifier logic in `test_5_uncancelled_countdown_reaches_sos_and_logs_once`; pending live Telegram stage test | `[~]` |
+| **Offline Wi-Fi Fail-Safe** | Thịnh | With Wi-Fi disconnected, SOS still locks LED `SOS` and saves incident to `data/emergency_log.jsonl` | Verified in `test_1_offline_emergency_log_and_notifier`; pending stage test | `[~]` |

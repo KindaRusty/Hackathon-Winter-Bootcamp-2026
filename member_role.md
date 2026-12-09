@@ -1,6 +1,10 @@
-| Người | Vai | Việc chính | Vì sao |
+# Phân công vai trò nhóm — DriveGuard Q
+
+> Cập nhật theo lịch sử commit thực tế trên Git (`15 commits` tính đến nhánh `feat/modulino-imu-fusion` / `main`).
+
+| Thành viên | Vai trò | Công việc thực tế đã triển khai (theo Git log) | Ghi chú từ lịch sử commit |
 | --- | --- | --- | --- |
-| **Kiên** | A. Camera | Đo mắt, hướng mặt, ánh sáng; test 1, 2, 3; đưa model lên board | Bạn đã chọn, và env với video nằm trên máy bạn |
-| **Hưng** | B. Cảm biến | Modulino: gục đầu, lắc đầu, gõ mũ, va chạm; test 4, 5 | Từng chuẩn bị dữ liệu, train model cảm xúc và điều phối kiểm thử ở COS30082 |
-| **Hùng** | C. Hệ thống | UNO Q, logic cảnh báo và SOS, LED, ghép mọi phần | Từng làm phần nhận diện khuôn mặt, phần nặng nhất ở COS30082 |
-| **Thịnh** | D. Sản phẩm | Đề bài, web, slide, kịch bản, bảng kết quả | Tôi chưa biết điểm mạnh của Thịnh, nên đây là vai tạm |
+| **Kiên** | **A. Camera & Vision ML** | Pipeline 4 model ONNX (`detector.onnx`, `face_landmark.onnx`, `eye_state.onnx`, `person.onnx`), `VisionService` (`driver_vision.py`, `eye_features.py`), stream webcam (`laptop_camera.py` trên cổng `8070`), công cụ benchmark & đánh giá Tests 1–3 (`dataset_tests/`, `results/`) | **3 commits** (`4d799f5`, `69abcfc`, `bf958d5`); sở hữu toàn bộ nhánh thị giác & số liệu CEW / CelebA-Spoof / clip nhóm. |
+| **Hùng** | **C. Hệ thống lõi UNO Q & Firmware** | Khởi tạo firmware Zephyr STM32 (`sketch.ino`, IMU 50 Hz Qwiic, LED Matrix 8×13, `Bridge`), khung lõi `main.py`, `fusion.py`, `imu_model.py`, `deploy_unoq.ps1`, `feed_sensors.py`, 17 unit test đầu & tài liệu khởi tạo (`README.md`, `member_role.md`) | **3 commits** (`56f22ec`, `81c3de1`, `fe468ec`); dựng toàn bộ kiến trúc lõi UNO Q và bộ ghép Vision+IMU ban đầu. |
+| **Thịnh** | **D + B. Sản phẩm, Web UI/HTTPS, IMU Fusion & Deploy** | Web Dashboard Dark UI + gương LED 8×13 (`:8080`), Phone Cancel UI + stream camera HTTPS (`/phone`, `:8443`, `tls.py`, `MultiSourceCamera`), Audio alarm, Telegram SOS + offline log (`emergency_log.jsonl`), sửa lỗi deploy/board UNO Q (`deploy_unoq.ps1`, `sketch.yaml`, `requirements.txt`), hoàn thiện phân loại IMU Modulino căn chỉnh trọng lực (lọc quay đầu/lắc đầu/phanh gấp, lọc ổ gà dừng thẳng đứng), mở rộng lên 40 unit test pass, tài liệu hợp đồng/kết quả & kịch bản thuyết trình | **9 commits** (`574d80f` → `2bb8a28`); phụ trách toàn bộ nhánh Web/SOS/HTTPS và tiếp quản hoàn thiện xử lý IMU Modulino + ổn định deploy trên UNO Q. |
+| **Hưng** | **B (Ban đầu: IMU Edge Impulse) / Hỗ trợ ngoài code** | Ban đầu được phân công thu dữ liệu & train Edge Impulse IMU (`driveguard-imu`), nhưng chưa có commit mã nguồn hay model `.eim` nào trên repo; phần phân loại IMU đã được Hùng & Thịnh thay thế trực tiếp bằng bộ phân loại vật lý căn chỉnh trọng lực (`HeuristicImuClassifier` + 2-stage crash), hỗ trợ thử nghiệm phần cứng & đạo cụ thực tế | **0 commits** trên Git (cập nhật đúng theo commit log; hệ thống vẫn giữ sẵn hook `DRIVEGUARD_IMU_EIM` để nạp `.eim` nếu bổ sung sau). |
