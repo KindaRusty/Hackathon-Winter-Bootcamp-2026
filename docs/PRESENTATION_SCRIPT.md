@@ -12,7 +12,7 @@ Use these exact updates when editing the Canva deck so every number, architectur
 ### Slide 1 — Title Slide (`0:00–0:20`)
 - **Title:** **DriveGuard Q — Ninja Lead Edition**
 - **Subtitle:** Offline-First, Occlusion-Aware Physical Edge AI Co-Pilot for Cars & Vietnamese Motorbikes
-- **Footer:** Swinburne–Qualcomm Winter Bootcamp 2026 | Team: Kiên, Hùng, Thịnh, Hưng | Arduino UNO Q + Modulino Movement
+- **Footer:** Swinburne–Qualcomm Winter Bootcamp 2026 | Team: Kiên, Hùng, Hưng, Thịnh | Arduino UNO Q + Modulino Movement
 
 ### Slide 2 — The Problem & Vietnam "Ninja Lead" Insight (`0:20–1:00`)
 - **Headline:** *Why Standard Driver Monitoring Fails on Vietnamese Roads*
@@ -26,13 +26,13 @@ Use these exact updates when editing the Canva deck so every number, architectur
 - **3 Core Pillars:**
   1. **Car / Normal Mode (Vision-First):** 4-model **ONNX Runtime** pipeline detects eye closure (`≥ 1.5 s` → `DROWSY`) and `LOOK_AWAY` (`2.0 s`), triggering an instant audio alarm + UNO Q LED Matrix `!`.
   2. **"Ninja Lead" Mode (Automatic IMU Fallback):** Detecting dark sunglasses, covered face, low light, or camera loss flips seamlessly to **`NINJA_IMU`** using the 50 Hz **Modulino Movement IMU** for head-nod micro-sleep detection.
-  3. **2-Stage Anti-Pothole Crash → 10 s Cancel → Offline-Safe SOS:** High-G impact (`≥ 2.8 g`) + post-impact tilt (`≥ 45°`) + `2.0 s` stillness starts a 10 s `/phone` cancel countdown before blinking `SOS`, saving locally, and sending Telegram SOS.
+  3. **2-Stage Anti-Pothole Crash → 10 s Cancel → Offline-Safe SOS:** High-G impact (`≥ 2.8 g`) + post-impact tilt (`≥ 45°`) + `2.0 s` stillness starts a 10 s `/phone` cancel countdown before blinking `SOS`, saving locally, and sending Telegram SOS (with optional phone GPS location).
 
 ### Slide 4 — Dual-Brain Arduino UNO Q Architecture (`1:40–2:30`)
 - **Headline:** *Real-Time Split Between STM32 MCU & Qualcomm Dragonwing MPU*
 - **Diagram Callouts (verify labels match code):**
   - **STM32 Zephyr MCU (`sketch.ino`):** Polls **Modulino Movement** over Qwiic (`Wire1`) at deterministic **50 Hz** (`ax..gz` in `g` & `deg/s`, with non-blocking Qwiic auto-reconnect) and drives the **8×13 LED Matrix** (`PARKED`, `ALERT`, `DROWSY`, `NINJA_IMU`, `CRASH_COUNTDOWN`, `SOS`) via `Arduino_RouterBridge`.
-  - **Qualcomm Dragonwing Linux MPU (`python/main.py`):** Runs `MultiSourceCamera` (auto-switching Laptop Webcam `:8070` ↔ HTTPS Phone Camera `:8443`), `VisionService` (4 ONNX models), Gravity-Aligned `HeuristicImuClassifier` (with optional `.eim` slot), `FusionEngine` + `CrashDetector`, and zero-dependency `DriveGuardServer` (`:8080` / `:8443`).
+  - **Qualcomm Dragonwing Linux MPU (`python/main.py`):** Runs `MultiSourceCamera` (auto-switching Dashboard Browser Cam / Laptop Webcam `:8070` ↔ HTTPS Phone Camera `:8443` + `/api/camera/preview.jpg`), `VisionService` (4 ONNX models), Gravity-Aligned `HeuristicImuClassifier` (with optional `.eim` slot), `FusionEngine` + `CrashDetector`, and zero-dependency `DriveGuardServer` (`:8080` / `:8443`).
   - **100% Offline Inference:** Zero cloud dependency for detection, alarms, and `data/emergency_log.jsonl`.
 
 ### Slide 5 — Vision Pipeline & Measured Benchmarks (`2:30–3:15`)
@@ -58,17 +58,17 @@ Use these exact updates when editing the Canva deck so every number, architectur
 ### Slide 7 — Product UX, Fail-Safes & Verification (`4:00–4:30`)
 - **Headline:** *Built for Stage Reliability & Real-World Emergencies*
 - **Highlights:**
-  - **Mercury-Inspired Dark Dashboard (`:8080`):** Live state, confidence, live **8×13 LED Matrix mirror**, event log, and browser wake-up audio alarm.
-  - **HTTPS Phone Companion (`:8443/phone`):** Serves both as an **auto-switching backup camera** and the driver's **10 s "I'M OK — CANCEL" button** (single-tap cancel prevents false SOS).
-  - **Offline Fail-Safe:** Even with zero Wi-Fi/4G, LED locks `SOS` and appends to `data/emergency_log.jsonl`; when online, fires live **Telegram SOS** with peak-G and location.
-  - **Automated Verification:** **40/40 unit tests passing** (`29` IMU/fusion/anti-pothole + `11` UI/HTTPS/SOS integration tests).
+  - **Light-Theme 2-Column English Dashboard (`:8080`):** Live `Focus` / safety state, confidence, live **8×13 LED Matrix mirror**, auto-starting **Live Camera preview**, event log, and browser wake-up audio alarm.
+  - **HTTPS Phone Companion (`:8443/phone`):** Serves as an **auto-switching backup camera**, **opt-in GPS location sharer** (with Google Maps link in Telegram SOS), and the driver's **10 s "I'm OK · Cancel SOS" button**.
+  - **Offline Fail-Safe & Anti-Spam:** Even with zero Wi-Fi/4G, LED locks `SOS` and appends to `data/emergency_log.jsonl`; when online, fires live **Telegram SOS** (60 s cooldown on real alerts, instant on Test SOS).
+  - **Automated Verification:** **42/42 Python unit/integration tests** (`29` IMU/fusion + `13` UI/HTTPS/GPS/SOS) + **4/4 Node browser camera/location tests** passing.
 
 ### Slide 8 — Team Roles & Contributions (`4:30–4:45`)
 *(Matches actual Git commit history — keep clean and factual)*
-- **Kiên (Role A — Vision ML):** 4-model ONNX Runtime pipeline, `VisionService`, `:8070` webcam stream, Tests 1–3 benchmarks (`3` commits).
-- **Hùng (Role C — UNO Q Core & Firmware):** STM32 Zephyr 50 Hz IMU & LED Matrix firmware, `Bridge` RPC, initial `main.py` / `fusion.py` / `deploy_unoq.ps1` & initial 17 tests (`3` commits).
-- **Thịnh (Role D + B — Product UI, HTTPS, IMU Fusion & Deploy):** Dark dashboard + 8×13 mirror, `/phone` HTTPS camera & cancel UI, Telegram/offline SOS, UNO Q deploy fixes, gravity-aligned IMU head-turn/pothole fusion, 40/40 tests & pitch (`9` commits).
-- **Hưng (Hardware & Stage Support):** Modulino mounting, Ninja Lead props, and live hardware/demo testing support.
+- **Kiên (Role A — Vision ML, Layout & Telegram Throttle):** 4-model ONNX Runtime pipeline, `VisionService`, `:8070` webcam stream, Tests 1–3 benchmarks, 2-column dashboard layout, auto-start browser cam, English `"Focus"` UI & 60 s Telegram cooldown (`4` commits).
+- **Hùng (Role C — UNO Q Core, Firmware & Light UI):** STM32 Zephyr 50 Hz IMU & LED Matrix firmware, `Bridge` RPC, initial `main.py` / `fusion.py` / `deploy_unoq.ps1`, light-theme dashboard/`/phone` UI redesign & `has_state`/`sensor_fields` tracking (`5` merged commits + `2` on `origin/main`).
+- **Hưng (Live Camera Preview, Phone GPS SOS & Hardware Support):** Main dashboard live camera preview (`/api/camera/preview.jpg`), opt-in `/phone` GPS location sharing for Telegram SOS, `test_browser_camera.cjs`, `test_main_camera.py` & stage props (`2` commits).
+- **Thịnh (Role D + B — Product UI, HTTPS, IMU Fusion & Deploy):** Stdlib server + 8×13 mirror, `/phone` HTTPS camera & cancel UI, Telegram/offline SOS, UNO Q deploy/pin fixes, gravity-aligned IMU head-turn/pothole fusion, `phone.html` merge cleanup & pitch (`11+` commits).
 
 ### Slide 9 — Impact, Cost & Roadmap (`4:45–5:00`)
 - **Headline:** *Accessible Edge AI Safety for 70M+ Motorbikes in Vietnam*
@@ -78,7 +78,7 @@ Use these exact updates when editing the Canva deck so every number, architectur
 
 ## Part 2 — 5-Minute Spoken Presentation Script (`0:00–5:00`)
 
-*(Target pace: ~135 words/minute ≈ 675 words total. Suggested split: Thịnh opens/closes + Product/IMU, Kiên covers Vision ML, Hùng covers UNO Q architecture — adjust if one presenter delivers all 5 minutes.)*
+*(Target pace: ~135 words/minute ≈ 675 words total. Suggested split: Thịnh opens/closes + Product/IMU, Kiên covers Vision ML, Hùng covers UNO Q architecture, Hưng handles live props/demo handoff — adjust if one presenter delivers all 5 minutes.)*
 
 ### `[0:00–0:20]` Slide 1 — Hook & Title *(Speaker: Thịnh)*
 > "Good morning, judges. In Vietnam, more than 70 million motorbikes share the road every day—and rider fatigue causes thousands of preventable crashes. We built **DriveGuard Q: Ninja Lead Edition**, an offline-first, occlusion-aware Physical Edge AI co-pilot running on the **Arduino UNO Q**."
@@ -99,7 +99,7 @@ Use these exact updates when editing the Canva deck so every number, architectur
 > "Once in Ninja Lead mode, a naive accelerometer triggers false alarms every time a rider checks their mirrors or hits a Hanoi pothole. So we built a **gravity-aligned kinematics classifier**: by projecting gyroscope motion onto the live gravity vector, our system separates pitch-and-roll micro-sleep head nods from yaw shoulder-checks, rapid head shakes, and hard braking—regardless of how the sensor is tilted on a helmet. For crashes, a spike above `2.8 g` must be followed by **45-degree tilt and 2 seconds of stillness**. If you hit a pothole and brake upright, the system rejects it in `1.5` seconds."
 
 ### `[4:00–4:45]` Slide 7 & 8 — Product UX, Verification & Team *(Speaker: Thịnh)*
-> "Every component is backed by fail-safes: our dark dashboard mirrors the 8×13 LED Matrix in real time, and our **HTTPS `/phone` web app** works both as an auto-switching backup camera and as a one-tap **'I'M OK — CANCEL'** screen. Even if stage Wi-Fi dies, confirmed crashes lock `SOS` on the hardware LED and write to our offline emergency log before dispatching via Telegram. Across the entire codebase, **40 out of 40 automated unit tests** pass."
+> "Every component is backed by fail-safes: our 2-column dashboard shows live camera preview alongside the real-time **8×13 LED Matrix mirror**, and our **HTTPS `/phone` web app** works as an auto-switching backup camera, an opt-in GPS locator, and a one-tap **'I'm OK · Cancel SOS'** screen. Even if stage Wi-Fi dies, confirmed crashes lock `SOS` on the hardware LED and write to our offline emergency log before dispatching a rate-limited Telegram alert with a Google Maps pin. Across the codebase, **42 Python tests and 4 browser tests** pass automatically."
 
 ### `[4:45–5:00]` Slide 9 — Transition to Live Demo *(Speaker: Thịnh)*
 > "Instead of showing more slides, let's prove it live on the Arduino UNO Q in three acts: Car Mode, the Ninja Lead switch, and our anti-pothole crash countdown. Let's switch to the live system."
@@ -110,21 +110,20 @@ Use these exact updates when editing the Canva deck so every number, architectur
 
 ### Pre-Stage Checklist (Before Walking Up)
 1. UNO Q plugged in via USB-C; `.\ArduinoApps\deploy_unoq.ps1 forward` active (`8070`, `8071`, `8080`, `8443`).
-2. `laptop_camera.py` running (or phone open to `https://<ip>:8443/phone` as backup camera).
-3. Dashboard `http://localhost:8080` open full-screen on projector; laptop audio at **100%**.
-4. Demo phone open to `/phone` Cancel UI + Telegram chat visible for judges.
-5. Props ready on table: **face mask**, **dark sunglasses**, **cap/helmet with Modulino Movement mounted**.
+2. Dashboard `http://localhost:8080` open full-screen on projector (browser camera auto-starts in the right-hand **Live camera** card, or run `laptop_camera.py`); click **Enable alarm** with laptop audio at **100%**.
+3. Demo phone open to `https://<ip>:8443/phone` (**Share location for SOS** enabled if demonstrating live GPS Maps link) + Telegram chat visible for judges.
+4. Props ready on table: **face mask**, **dark sunglasses**, **cap/helmet with Modulino Movement mounted**.
 
 ### Act 1 — Car Mode: Vision Drowsiness (`0:00–0:45`)
-- **Action:** Driver sits in front of camera looking forward (`ALERT`, green status, LED Matrix shows `OK`).
-- **Narration:** *"First, Car Mode. Our ONNX vision pipeline sees my eyes are open—state is `ALERT`. Now I close my eyes for 1.5 seconds..."*
-- **Action:** Close eyes for ~2 seconds → dashboard flips to **`DROWSY`**, browser alarm sounds, UNO Q 8×13 LED Matrix & dashboard mirror flash **`!`**.
-- **Narration:** *"Instant wake-up alarm and hardware LED warning—zero cloud round-trip."* Open eyes → returns to `ALERT`.
+- **Action:** Driver sits in front of camera looking forward (dashboard shows **`Focus`** with green `Normal` badge, LED Matrix shows `OK`, live camera preview visible on right).
+- **Narration:** *"First, Car Mode. Our ONNX vision pipeline sees my eyes are open—status is **Focus**. Now I close my eyes for 1.5 seconds..."*
+- **Action:** Close eyes for ~2 seconds → dashboard flips to **`Drowsy`** (`DROWSY`), browser alarm sounds, UNO Q 8×13 LED Matrix & dashboard mirror flash **`!`**.
+- **Narration:** *"Instant wake-up alarm and hardware LED warning—zero cloud round-trip."* Open eyes → returns to **`Focus`**.
 
 ### Act 2 — The "Ninja Lead" Motorbike Twist (`0:45–1:40`)
 - **Action:** Put on **face mask + dark sunglasses** + cap with Modulino Movement live in front of judges.
 - **Narration:** *"Now, Vietnam rush hour—full Ninja Lead gear. Standard cameras are blind behind dark UV sunglasses."*
-- **Expected Result:** Within ~1.5 s, Vision outputs `ninja_lead` → dashboard switches to **`NINJA_IMU`** (LED Matrix shows `IMU`).
+- **Expected Result:** Within ~1.5 s, Vision outputs `ninja_lead` → dashboard switches to **`Limited vision`** (`NINJA_IMU`, LED Matrix shows `IMU`).
 - **Action (Anti-False-Positive):** Turn head left and right (checking traffic) and shake head briskly.
 - **Narration:** *"Checking mirrors left and right—zero false alarm, because yaw rotation is filtered relative to gravity."*
 - **Action (True Micro-Sleep):** Drop head slowly forward/sideways (`≥ 22°` nod) twice.
@@ -133,15 +132,15 @@ Use these exact updates when editing the Canva deck so every number, architectur
 ### Act 3 — Anti-Pothole + Cancel + Real SOS (`1:40–3:00`)
 - **Beat 3A — Pothole Rejection (`1:40–2:05`):** Give the cap/Modulino a sharp vertical bump while keeping it **upright** and moving/stopping upright.
   - **Narration:** *"Next, a Hanoi pothole—sharp impact spike, but we stay upright. Within 1.5 seconds, our 2-stage filter rejects it as a pothole. Zero countdown, zero false SOS."*
-- **Beat 3B — Tilted Crash + Phone Cancel (`2:05–2:30`):** Strike/jolt the Modulino and tilt it sideways (`≥ 45°`) for 2 seconds → **`CRASH_COUNTDOWN`** (`10..9..8`) starts on UNO Q LED Matrix, dashboard mirror, and `/phone`.
-  - **Narration:** *"Now a real tip-over impact: 10-second cancel countdown opens on the rider's phone. If I'm fine, one tap on **I'M OK — CANCEL** aborts the alert."* Tap button → state safely returns, **0** SOS sent.
+- **Beat 3B — Tilted Crash + Phone Cancel (`2:05–2:30`):** Strike/jolt the Modulino and tilt it sideways (`≥ 45°`) for 2 seconds → **`SOS countdown`** (`CRASH_COUNTDOWN`, `10..9..8`) starts on UNO Q LED Matrix, dashboard mirror, and `/phone`.
+  - **Narration:** *"Now a real tip-over impact: 10-second cancel countdown opens on the rider's phone. If I'm fine, one tap on **I'm OK · Cancel SOS** aborts the alert."* Tap button → state safely returns, **0** SOS sent.
 - **Beat 3C — Uncancelled Real SOS (`2:30–3:00`):** Trigger tilted impact + lay Modulino flat/still 2 seconds → let countdown reach `0`.
-  - **Expected Result:** UNO Q LED Matrix & mirror lock on blinking **`SOS`**, offline `data/emergency_log.jsonl` logs the incident on the dashboard, and a **live Telegram SOS message** pops up on the demo phone in front of the judges.
+  - **Expected Result:** UNO Q LED Matrix & mirror lock on blinking **`SOS`**, offline `data/emergency_log.jsonl` logs the incident in the **Safety log** table, and a **live Telegram SOS message** (including the phone's Google Maps GPS pin if shared) pops up on the demo phone in front of the judges.
   - **Closing line:** *"Local edge AI inference, hardware LED lock, offline emergency log, and live family SOS—ready for Vietnamese roads. Thank you, judges!"*
 
 ### Demo Fail-Safe Matrix (Never Panic on Stage)
-- **Laptop webcam freezes/glitches:** Open `https://<ip>:8443/phone` on the phone and enable camera—`MultiSourceCamera` switches to the phone feed automatically.
-- **Stage Wi-Fi drops before Telegram:** Point straight to the **Offline Emergency Log** panel + blinking `SOS` on the UNO Q LED Matrix—that proves our offline-first claim live.
+- **Laptop webcam freezes/glitches:** Open `https://<ip>:8443/phone` on the phone and tap **Start camera**—`MultiSourceCamera` switches to the phone feed automatically.
+- **Stage Wi-Fi drops before Telegram:** Point straight to the **Safety log** table + blinking `SOS` on the UNO Q LED Matrix—that proves our offline-first claim live.
 - **Board/cable disconnects:** Run `python ArduinoApps/driveguard-q/tools/feed_sensors.py` or play the pre-recorded 60 s backup video.
 
 ---
@@ -153,10 +152,10 @@ Use these exact updates when editing the Canva deck so every number, architectur
 2. **"Why use Arduino UNO Q instead of just running an app on a smartphone?"**  
    → *"Handlebar-mounted phones overheat in direct Vietnamese sun and drain battery running continuous vision and IMU ML. UNO Q gives us deterministic 50 Hz real-time I2C and LED control on the STM32 MCU while offloading local ONNX vision and sensor fusion to the Qualcomm Dragonwing MPU."*
 3. **"What happens if a rider crashes in a mountain pass with zero 4G or Wi-Fi?"**  
-   → *"Detection, alarms, and 2-stage crash verification are 100% offline on the UNO Q. Every confirmed SOS locks the hardware LED and writes to `data/emergency_log.jsonl` locally; in production, the MPU hands off an SMS/BLE alert packet to a cellular modem or paired phone as soon as signal returns."*
+   → *"Detection, alarms, and 2-stage crash verification are 100% offline on the UNO Q. Every confirmed SOS locks the hardware LED and writes to `data/emergency_log.jsonl` locally; when signal returns or via paired phone, Telegram sends the alert with GPS coordinates."*
 4. **"Why fall back to an IMU instead of using an infrared (IR) camera to see through sunglasses?"**  
    → *"UV-coated dark sunglasses still block or attenuate consumer cameras, and active IR illuminators add BOM cost and struggle in bright outdoor sunlight. Sensor fusion with the Modulino IMU already in our kit solves occlusion cleanly at zero extra optical cost."*
 5. **"Why use gravity-aligned kinematics for the IMU instead of an end-to-end black-box neural net?"**  
    → *"Projecting angular velocity onto the live gravity vector makes pitch/roll micro-sleep nods invariant to how a rider tilts their cap or helmet, while cleanly rejecting yaw left/right mirror checks. It also keeps `DRIVEGUARD_IMU_EIM` ready as a drop-in hook if personalized Edge Impulse `.eim` models are added later."*
 6. **"What are your measured accuracies and test coverage right now?"**  
-   → *"On held-out CEW unseen subjects, our ONNX eye model achieves `98.6%` closed-eye recall, `97.0%` open accuracy, and `0.9968` AUC, with `99.956%` agreement against MediaPipe and `93.4%` real sunglasses detection. Our fusion, head-turn rejection, pothole filter, and HTTPS/SOS server are covered by `40/40` passing automated unit tests."*
+   → *"On held-out CEW unseen subjects, our ONNX eye model achieves `98.6%` closed-eye recall, `97.0%` open accuracy, and `0.9968` AUC, with `99.956%` agreement against MediaPipe and `93.4%` real sunglasses detection. Our fusion, head-turn rejection, pothole filter, and HTTPS/GPS/SOS server are covered by `42` passing Python tests and `4` passing browser tests."*

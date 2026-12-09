@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,45 +12,6 @@
     <a class="phone-link" href="/">Overview <span aria-hidden="true">↗</span></a>
   </div></header>
   <main class="handset">
-    <section class="card" style="padding: 14px 16px;">
-      <div class="card-header" style="margin-bottom: 10px;">
-        <strong>DriveGuard Q</strong>
-        <span id="conn-pill" class="pill">CONNECTING</span>
-      </div>
-      <div class="toolbar" style="justify-content: space-between;">
-        <span id="mode-pill" class="pill mode-CAR">
-          <span class="pill-dot"></span>
-          <span id="mode-text">CAR MODE</span>
-        </span>
-        <button id="audio-btn" class="btn" type="button">Arm Audio</button>
-      </div>
-    </section>
-
-    <section class="card phone-cam-card">
-      <div class="card-header" style="margin-bottom: 0;">
-        <span class="card-kicker">Phone Camera Stream</span>
-        <span id="phone-cam-status" class="pill">CAMERA OFF</span>
-      </div>
-      <video id="phone-video" class="phone-video hidden" playsinline muted autoplay></video>
-      <button id="phone-cam-btn" class="btn btn-primary btn-block" type="button">
-        Start Phone Camera
-      </button>
-      <div id="phone-cam-hint" class="phone-hint hidden"></div>
-    </section>
-
-    <section class="card phone-cam-card" aria-labelledby="phone-location-title">
-      <h2 id="phone-location-title" class="card-kicker">SOS Location</h2>
-      <p class="phone-hint">While this page is open, DriveGuard can use your phone’s location in SOS and test messages to the configured Telegram chat.</p>
-      <button id="phone-location-btn" class="btn btn-block" type="button" aria-describedby="phone-location-status">
-        Share location for SOS
-      </button>
-      <p id="phone-location-status" class="phone-hint" role="status">Location sharing is off.</p>
-      <div id="phone-location-details" hidden>
-        <p id="phone-location-coordinates" class="tabular"></p>
-        <a id="phone-location-map" class="btn btn-block" target="_blank" rel="noopener noreferrer">Open in Maps</a>
-      </div>
-    </section>
-
     <section class="card safety" aria-labelledby="hero-state">
       <div class="card-line"><p class="eyebrow">Driver status</p><span id="state-badge" class="badge">Waiting for data</span></div>
       <div class="readout"><h1 id="hero-state" role="status">Waiting for signal</h1>
@@ -63,11 +24,23 @@
         <p id="hero-note">No data from the monitoring system yet.</p>
       </div>
       <p class="connection-note hidden" role="status"></p><p class="action-error" role="alert"></p>
-      <div class="card-line ruled"><button id="audio-btn" class="solid" aria-pressed="false">Enable alarm</button><span id="conn-pill" role="status">Connecting</span></div>
+      <div class="card-line ruled"><button id="audio-btn" class="solid" type="button" aria-pressed="false">Enable alarm</button><span id="conn-pill" role="status">Connecting</span></div>
     </section>
     <section class="card"><div class="card-line"><h2>Phone camera</h2><span id="phone-cam-status" class="badge">Off</span></div>
       <video id="phone-video" class="hidden" aria-label="Phone camera" playsinline muted autoplay></video>
-      <button id="phone-cam-btn" class="camera-toggle">Start camera</button><p id="phone-cam-hint" role="status" class="hidden"></p>
+      <button id="phone-cam-btn" class="camera-toggle" type="button">Start camera</button><p id="phone-cam-hint" role="status" class="hidden"></p>
+    </section>
+    <section class="card" aria-labelledby="phone-location-title">
+      <h2 id="phone-location-title">SOS location</h2>
+      <p class="subtle">While this page is open, DriveGuard can use your phone’s location in SOS and test messages to the configured Telegram chat.</p>
+      <button id="phone-location-btn" class="camera-toggle" type="button" aria-describedby="phone-location-status">
+        Share location for SOS
+      </button>
+      <p id="phone-location-status" class="subtle" role="status">Location sharing is off.</p>
+      <div id="phone-location-details" hidden>
+        <p id="phone-location-coordinates" class="subtle"></p>
+        <a id="phone-location-map" target="_blank" rel="noopener noreferrer">Open in Maps</a>
+      </div>
     </section>
     <section class="card"><h2>Device signals</h2>
       <dl class="facts"><div><dt>Mode</dt><dd id="mode-text">—</dd></div>
