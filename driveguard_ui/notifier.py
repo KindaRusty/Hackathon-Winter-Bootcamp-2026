@@ -154,6 +154,7 @@ class SOSNotifier:
             "telegram_status": "pending",
         }
 
-        record["telegram_status"] = self._send_telegram(self._format_telegram_message(record))
+        telegram_record = {**record, "location": incident.get("phone_location") or record["location"]}
+        record["telegram_status"] = self._send_telegram(self._format_telegram_message(telegram_record))
         self.log.append(record)
         return record

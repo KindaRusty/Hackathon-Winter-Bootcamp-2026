@@ -12,6 +12,45 @@
     <a class="phone-link" href="/">Tổng quan <span aria-hidden="true">↗</span></a>
   </div></header>
   <main class="handset">
+    <section class="card" style="padding: 14px 16px;">
+      <div class="card-header" style="margin-bottom: 10px;">
+        <strong>DriveGuard Q</strong>
+        <span id="conn-pill" class="pill">CONNECTING</span>
+      </div>
+      <div class="toolbar" style="justify-content: space-between;">
+        <span id="mode-pill" class="pill mode-CAR">
+          <span class="pill-dot"></span>
+          <span id="mode-text">CAR MODE</span>
+        </span>
+        <button id="audio-btn" class="btn" type="button">Arm Audio</button>
+      </div>
+    </section>
+
+    <section class="card phone-cam-card">
+      <div class="card-header" style="margin-bottom: 0;">
+        <span class="card-kicker">Phone Camera Stream</span>
+        <span id="phone-cam-status" class="pill">CAMERA OFF</span>
+      </div>
+      <video id="phone-video" class="phone-video hidden" playsinline muted autoplay></video>
+      <button id="phone-cam-btn" class="btn btn-primary btn-block" type="button">
+        Start Phone Camera
+      </button>
+      <div id="phone-cam-hint" class="phone-hint hidden"></div>
+    </section>
+
+    <section class="card phone-cam-card" aria-labelledby="phone-location-title">
+      <h2 id="phone-location-title" class="card-kicker">SOS Location</h2>
+      <p class="phone-hint">While this page is open, DriveGuard can use your phone’s location in SOS and test messages to the configured Telegram chat.</p>
+      <button id="phone-location-btn" class="btn btn-block" type="button" aria-describedby="phone-location-status">
+        Share location for SOS
+      </button>
+      <p id="phone-location-status" class="phone-hint" role="status">Location sharing is off.</p>
+      <div id="phone-location-details" hidden>
+        <p id="phone-location-coordinates" class="tabular"></p>
+        <a id="phone-location-map" class="btn btn-block" target="_blank" rel="noopener noreferrer">Open in Maps</a>
+      </div>
+    </section>
+
     <section class="card safety" aria-labelledby="hero-state">
       <div class="card-line"><p class="eyebrow">Trạng thái tài xế</p><span id="state-badge" class="badge">Chờ dữ liệu</span></div>
       <div class="readout"><h1 id="hero-state" role="status">Chờ tín hiệu</h1>
