@@ -1,0 +1,3 @@
+# Kiên's camera (camera/driver_vision.py, ONNX backend) — per his README only onnxruntime is needed.
+onnxruntime
+# When Hưng's .eim arrives (DRIVEGUARD_IMU_EIM), also add: edge_impulse_linux

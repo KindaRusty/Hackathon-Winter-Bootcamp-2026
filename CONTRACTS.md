@@ -75,7 +75,11 @@ Exact class labels (4–5 max):
   - `set_led_state(state: str)` — accepted values:
     `"PARKED"`, `"ALERT"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
   - `get_imu_sample()` *(or MCU calls `Bridge.call("imu_sample", ...)` to stream 6-axis `ax,ay,az,gx,gy,gz` windows to Python)*.
+  - `set_countdown(seconds: int)` — digits shown on the LED Matrix during `CRASH_COUNTDOWN` *(added by Hùng)*.
+- **MCU streams (`Bridge.notify`):** `imu_sample(ax, ay, az, gx, gy, gz)` at **50 Hz** — accel in **g**, gyro in **deg/s**, in this exact order.
+  **Hưng:** record/train `driveguard-imu` with the same axis order and units, then give Hùng the `.eim` (`DRIVEGUARD_IMU_EIM=/path/model.eim`).
 - **Ports:**
+  - `8071` — Sensor inbox, newline-delimited JSON over TCP (`adb forward tcp:8071 tcp:8071`). **Kiên:** send one `A → C` JSON per frame with `"type": "vision"` added, e.g. `{"type":"vision","label":"drowsy","confidence":0.93,"low_light":false,"ts":0}`
   - `8070` — Laptop webcam/mic WebSocket stream into UNO Q (`adb forward tcp:8070 tcp:8070`)
   - `8080` — DriveGuard Web Dashboard (`/`), Phone Cancel UI (`/phone`), & API (`adb forward tcp:8080 tcp:8080`)
 

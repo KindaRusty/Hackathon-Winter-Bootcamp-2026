@@ -24,6 +24,10 @@ results/events/
 # Rebuilt by dataset_tests/pack_camera.py
 results/DriveGuard-camera-*.zip
 *.partial
+# UNO Q deploy staging (Hùng): rebuilt by ArduinoApps/deploy_unoq.ps1
+ArduinoApps/.build/
+# Kiên's camera hand-off zip, unpacked here for deploy (source of truth: dataset_tests/ + pack_camera.py)
+ArduinoApps/driveguard-q/python/camera/
 # IDE
 .vscode/
 .idea/
