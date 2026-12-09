@@ -1,0 +1,37 @@
+{
+  "CEW open eyes, people not in training": {
+    "images": 234,
+    "judged_open": 227,
+    "judged_closed": 4,
+    "judged_covered": 3,
+    "correct_pct": 97.0
+  },
+  "CEW closed eyes, people not in training": {
+    "images": 222,
+    "judged_open": 3,
+    "judged_closed": 219,
+    "judged_covered": 0,
+    "correct_pct": 98.6
+  },
+  "Real sunglasses (CelebA-Spoof), people not in training": {
+    "images": 76,
+    "judged_open": 5,
+    "judged_closed": 0,
+    "judged_covered": 71,
+    "correct_pct": 93.4
+  },
+  "CelebA-Spoof eyes without sunglasses, people not in training (some are closed)": {
+    "images": 4039,
+    "judged_open": 3890,
+    "judged_closed": 128,
+    "judged_covered": 21
+  },
+  "Kien, COS30082 clips, not in training (some are blinks)": {
+    "images": 297,
+    "judged_open": 291,
+    "judged_closed": 6,
+    "judged_covered": 0
+  },
+  "AUC closed against open, CEW people not in training": 0.9968,
+  "note": "Single images. Sunglasses were picked out by eye among the highest scores of earlier versions of the model, so some hard ones may be missing and their recall may be too high."
+}

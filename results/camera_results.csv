@@ -1,0 +1,210 @@
+test,backend,condition,metric,value,unit,numerator,denominator,people,clips,notes
+cew,mediapipe,raw_all_closed,auc,,AUC,,,,,Official original-resolution archive has closed faces only.
+cew,mediapipe,raw_all_closed,face_detected_pct,97.735,%,1165,1192,1192,,1134 source-photo or LFW identity groups. CEW reports one subject per face.
+cew,mediapipe,warped100_all,face_detected_pct,98.803,%,2394,2423,2423,,2365 source-photo or LFW identity groups. CEW reports one subject per face.
+cew,mediapipe,warped100_test,auc,0.883052,AUC,,1202,1202,,Held-out detected faces. Missing faces are counted in face_detected_pct.
+cew,mediapipe,warped100_test,face_detected_pct,99.093,%,1202,1213,1213,,1183 source-photo or LFW identity groups. CEW reports one subject per face.
+cew,mediapipe,warped100_test_closed,closed_recall_pct,81.494,%,480,589,589,,Among detected faces of this class.
+cew,mediapipe,warped100_test_closed,end_to_end_closed_recall_pct,80.402,%,480,597,597,,A missing face is a missed closed-eye example.
+cew,mediapipe,warped100_test_closed,face_detected_pct,98.66,%,589,597,597,,567 source-photo or LFW identity groups. CEW reports one subject per face.
+cew,mediapipe,warped100_test_open,face_detected_pct,99.513,%,613,616,616,,616 source-photo or LFW identity groups. CEW reports one subject per face.
+cew,mediapipe,warped100_test_open,open_false_positive_pct,18.923,%,116,613,613,,Among detected faces of this class.
+cew,mediapipe,warped100_train,face_detected_pct,98.512,%,1192,1210,1210,,1182 source-photo or LFW identity groups. CEW reports one subject per face.
+cew,mediapipe,warped100_train,raw_eye_cutoff,0.24279493465749047,eye aspect ratio,,1192,1210,,Selected on training detections by maximum balanced accuracy; eyes closed if EAR <= cutoff.
+parity,onnx_vs_mediapipe,test1,both_classified,25.338,%,4495,17740,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1,eye_agreement_on_either_classified,99.956,%,4493,4495,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1,eye_agreement_on_jointly_classified,99.956,%,4493,4495,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1,face_mediapipe,91.888,%,16301,17740,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1,face_onnx,92.08,%,16335,17740,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1,matches_mediapipe_closed,99.758,%,413,414,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1,matches_mediapipe_open,99.975,%,4080,4081,4,23,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,both_classified,44.826,%,3249,7248,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,eye_agreement_on_either_classified,99.938,%,3247,3249,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,eye_agreement_on_jointly_classified,99.938,%,3247,3249,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,face_mediapipe,92.122,%,6677,7248,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,face_onnx,92.108,%,6676,7248,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,matches_mediapipe_closed,99.745,%,391,392,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/bright,matches_mediapipe_open,99.965,%,2856,2857,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,both_classified,16.599,%,733,4416,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,eye_agreement_on_either_classified,100.0,%,733,733,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,eye_agreement_on_jointly_classified,100.0,%,733,733,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,face_mediapipe,88.791,%,3921,4416,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,face_onnx,88.972,%,3929,4416,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,matches_mediapipe_closed,100.0,%,22,22,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dark,matches_mediapipe_open,100.0,%,711,711,4,7,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,both_classified,8.443,%,513,6076,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,eye_agreement_on_either_classified,100.0,%,513,513,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,eye_agreement_on_jointly_classified,100.0,%,513,513,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,face_mediapipe,93.861,%,5703,6076,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,face_onnx,94.305,%,5730,6076,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,matches_mediapipe_closed,,%,0,0,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test1/dim,matches_mediapipe_open,100.0,%,513,513,4,8,"Identical source frames and MediaPipe-held-out settings. max_fps=0, width=640."
+parity,onnx_vs_mediapipe,test3,eye_agreement_on_either_classified,,%,,,,,Pending held-out team footage.
+test1,mediapipe,clahe/bright,brightness_mean,129.696,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/bright,calibrated_visible_exposure,1.4267,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/bright,cannot_see_state,1.311,%,95,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/bright,duration,2.5144,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/bright,face_detected,91.17,%,6608,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/bright,false_eyes_closed,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,clahe/bright,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 3 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,clahe/bright,unreviewed_eyes_closed,1,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,clahe/bright,unreviewed_look_away,3,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,clahe/dark,brightness_mean,70.234,0..255,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dark,calibrated_visible_exposure,0.6006,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dark,cannot_see_state,8.696,%,384,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dark,duration,2.0408,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dark,face_detected,87.16,%,3849,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dark,false_eyes_closed,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,clahe/dark,false_look_away,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,clahe/dark,unreviewed_eyes_closed,0,alerts,,,4,7,7 clips without manual labels.
+test1,mediapipe,clahe/dark,unreviewed_look_away,0,alerts,,,4,7,7 clips without manual labels.
+test1,mediapipe,clahe/dim,brightness_mean,71.08,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dim,calibrated_visible_exposure,0.4347,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dim,cannot_see_state,9.167,%,557,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dim,duration,2.1569,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dim,face_detected,95.128,%,5780,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,clahe/dim,false_eyes_closed,0,alerts,,,4,8,Reviewed 0/8 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,clahe/dim,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,clahe/dim,unreviewed_eyes_closed,0,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,clahe/dim,unreviewed_look_away,1,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,raw/bright,brightness_mean,129.968,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/bright,calibrated_visible_exposure,1.4425,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/bright,cannot_see_state,1.325,%,96,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/bright,duration,2.5144,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/bright,face_detected,92.122,%,6677,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/bright,false_eyes_closed,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,raw/bright,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 3 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,raw/bright,unreviewed_eyes_closed,1,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,raw/bright,unreviewed_look_away,3,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,raw/dark,brightness_mean,69.847,0..255,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dark,calibrated_visible_exposure,0.5406,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dark,cannot_see_state,6.793,%,300,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dark,duration,2.0408,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dark,face_detected,88.791,%,3921,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dark,false_eyes_closed,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,raw/dark,false_look_away,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,raw/dark,unreviewed_eyes_closed,0,alerts,,,4,7,7 clips without manual labels.
+test1,mediapipe,raw/dark,unreviewed_look_away,0,alerts,,,4,7,7 clips without manual labels.
+test1,mediapipe,raw/dim,brightness_mean,71.911,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dim,calibrated_visible_exposure,0.3631,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dim,cannot_see_state,9.151,%,556,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dim,duration,2.1569,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dim,face_detected,93.861,%,5703,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,raw/dim,false_eyes_closed,0,alerts,,,4,8,Reviewed 0/8 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,raw/dim,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,raw/dim,unreviewed_eyes_closed,0,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,raw/dim,unreviewed_look_away,1,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,selected/bright,brightness_mean,129.968,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/bright,calibrated_visible_exposure,1.4425,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/bright,cannot_see_state,1.325,%,96,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/bright,duration,2.5144,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/bright,face_detected,92.122,%,6677,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/bright,false_eyes_closed,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,selected/bright,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 3 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,selected/bright,unreviewed_eyes_closed,1,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,selected/bright,unreviewed_look_away,3,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,selected/dark,brightness_mean,69.847,0..255,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dark,calibrated_visible_exposure,0.5406,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dark,cannot_see_state,6.793,%,300,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dark,duration,2.0408,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dark,face_detected,88.791,%,3921,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dark,false_eyes_closed,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,selected/dark,false_look_away,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,selected/dark,unreviewed_eyes_closed,0,alerts,,,4,7,7 clips without manual labels.
+test1,mediapipe,selected/dark,unreviewed_look_away,0,alerts,,,4,7,7 clips without manual labels.
+test1,mediapipe,selected/dim,brightness_mean,71.911,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dim,calibrated_visible_exposure,0.3631,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dim,cannot_see_state,9.151,%,556,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dim,duration,2.1569,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dim,face_detected,93.861,%,5703,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,mediapipe,selected/dim,false_eyes_closed,0,alerts,,,4,8,Reviewed 0/8 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,selected/dim,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,mediapipe,selected/dim,unreviewed_eyes_closed,0,alerts,,,4,8,8 clips without manual labels.
+test1,mediapipe,selected/dim,unreviewed_look_away,1,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,clahe/bright,brightness_mean,129.702,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/bright,calibrated_visible_exposure,1.4283,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/bright,cannot_see_state,1.311,%,95,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/bright,duration,2.5144,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/bright,face_detected,91.17,%,6608,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/bright,false_eyes_closed,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,clahe/bright,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 3 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,clahe/bright,unreviewed_eyes_closed,1,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,clahe/bright,unreviewed_look_away,3,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,clahe/dark,brightness_mean,70.218,0..255,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dark,calibrated_visible_exposure,0.7511,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dark,cannot_see_state,8.696,%,384,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dark,duration,2.0408,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dark,face_detected,87.885,%,3881,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dark,false_eyes_closed,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,clahe/dark,false_look_away,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,clahe/dark,unreviewed_eyes_closed,0,alerts,,,4,7,7 clips without manual labels.
+test1,onnx,clahe/dark,unreviewed_look_away,0,alerts,,,4,7,7 clips without manual labels.
+test1,onnx,clahe/dim,brightness_mean,71.088,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dim,calibrated_visible_exposure,0.3631,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dim,cannot_see_state,9.167,%,557,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dim,duration,2.1569,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dim,face_detected,95.128,%,5780,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,clahe/dim,false_eyes_closed,0,alerts,,,4,8,Reviewed 0/8 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,clahe/dim,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,clahe/dim,unreviewed_eyes_closed,0,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,clahe/dim,unreviewed_look_away,1,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,raw/bright,brightness_mean,129.97,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/bright,calibrated_visible_exposure,1.4422,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/bright,cannot_see_state,1.325,%,96,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/bright,duration,2.5144,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/bright,face_detected,92.108,%,6676,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/bright,false_eyes_closed,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,raw/bright,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 3 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,raw/bright,unreviewed_eyes_closed,1,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,raw/bright,unreviewed_look_away,3,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,raw/dark,brightness_mean,69.712,0..255,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dark,calibrated_visible_exposure,0.5444,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dark,cannot_see_state,6.771,%,299,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dark,duration,2.0408,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dark,face_detected,88.972,%,3929,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dark,false_eyes_closed,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,raw/dark,false_look_away,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,raw/dark,unreviewed_eyes_closed,0,alerts,,,4,7,7 clips without manual labels.
+test1,onnx,raw/dark,unreviewed_look_away,0,alerts,,,4,7,7 clips without manual labels.
+test1,onnx,raw/dim,brightness_mean,71.618,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dim,calibrated_visible_exposure,0.3631,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dim,cannot_see_state,9.151,%,556,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dim,duration,2.1569,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dim,face_detected,94.305,%,5730,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,raw/dim,false_eyes_closed,0,alerts,,,4,8,Reviewed 0/8 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,raw/dim,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,raw/dim,unreviewed_eyes_closed,0,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,raw/dim,unreviewed_look_away,1,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,selected/bright,brightness_mean,129.97,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/bright,calibrated_visible_exposure,1.4422,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/bright,cannot_see_state,1.325,%,96,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/bright,duration,2.5144,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/bright,face_detected,92.108,%,6676,7248,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/bright,false_eyes_closed,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,selected/bright,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 3 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,selected/bright,unreviewed_eyes_closed,1,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,selected/bright,unreviewed_look_away,3,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,selected/dark,brightness_mean,69.712,0..255,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dark,calibrated_visible_exposure,0.5444,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dark,cannot_see_state,6.771,%,299,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dark,duration,2.0408,minutes,,,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dark,face_detected,88.972,%,3929,4416,4,7,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dark,false_eyes_closed,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,selected/dark,false_look_away,0,alerts,,,4,7,Reviewed 0/7 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,selected/dark,unreviewed_eyes_closed,0,alerts,,,4,7,7 clips without manual labels.
+test1,onnx,selected/dark,unreviewed_look_away,0,alerts,,,4,7,7 clips without manual labels.
+test1,onnx,selected/dim,brightness_mean,71.618,0..255,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dim,calibrated_visible_exposure,0.3631,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dim,cannot_see_state,9.151,%,556,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dim,duration,2.1569,minutes,,,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dim,face_detected,94.305,%,5730,6076,4,8,Leave-one-person-out. Max width 640; all source frames.
+test1,onnx,selected/dim,false_eyes_closed,0,alerts,,,4,8,Reviewed 0/8 clips. 0 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,selected/dim,false_look_away,,alerts,,,4,8,Reviewed 0/8 clips. 1 unreviewed candidate(s). Reviewed calibrated exposure 0.000 min. With zero unreviewed alerts the false count is exact.
+test1,onnx,selected/dim,unreviewed_eyes_closed,0,alerts,,,4,8,8 clips without manual labels.
+test1,onnx,selected/dim,unreviewed_look_away,1,alerts,,,4,8,8 clips without manual labels.
+test3,mediapipe,all,false_normal,,alerts,,,,,"Need two people or, for one person, two separate sessions. Complete recordings only."
+test3,mediapipe,bright,recall_eyes_closed,,%,,,,,"Need two people or, for one person, two separate sessions. Complete recordings only."
+test3,mediapipe,bright,recall_look_away,,%,,,,,"Need two people or, for one person, two separate sessions. Complete recordings only."
+test3,onnx,all,false_normal,,alerts,,,,,"Need two people or, for one person, two separate sessions. Complete recordings only."
+test3,onnx,bright,recall_eyes_closed,,%,,,,,"Need two people or, for one person, two separate sessions. Complete recordings only."
+test3,onnx,bright,recall_look_away,,%,,,,,"Need two people or, for one person, two separate sessions. Complete recordings only."

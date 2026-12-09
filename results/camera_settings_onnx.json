@@ -1,0 +1,26 @@
+{
+  "clahe": false,
+  "brightness_threshold": 32.0,
+  "source": "COS30082 live; final fit on all clips after person-held-out evaluation",
+  "threshold_rule": "minimum 1st percentile of detected face brightness across bright and dim",
+  "width": 640,
+  "max_fps": 0,
+  "person_held_out": {
+    "BTH": {
+      "clahe": false,
+      "brightness_threshold": 31.0
+    },
+    "NHH": {
+      "clahe": false,
+      "brightness_threshold": 43.0
+    },
+    "NTK": {
+      "clahe": false,
+      "brightness_threshold": 32.0
+    },
+    "TNH": {
+      "clahe": false,
+      "brightness_threshold": 32.0
+    }
+  }
+}

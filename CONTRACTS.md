@@ -116,9 +116,34 @@ ui.start_crash_countdown(seconds=10, g_peak=4.6, source="imu_2stage")
 - `POST /api/cancel` — cancel active `CRASH_COUNTDOWN` (`{"reason": "phone_button"}`)
 - `POST /api/sos/test` — send test alert + verify offline log
 
+> **Countdown rule:** while the state is `CRASH_COUNTDOWN` or `SOS`, do not push `ALERT`, `DROWSY`, `NINJA_IMU` or `PARKED` from camera or IMU updates. `update_state()` treats them as the end of the countdown, so the SOS would never be sent.
+
 ---
 
-## 5. Secrets Hygiene
+## 5. Camera Details (`A → C`, Owner: Kiên)
+
+- **Camera path (decided):** laptop webcam over USB, `adb forward tcp:8070 tcp:8070`, sender `dataset_tests/laptop_camera.py`. On the board: `Camera("ws://0.0.0.0:8070")`. A USB webcam later only changes this one line.
+- **Module:** `VisionService` in `dataset_tests/driver_vision.py`, delivered as the `camera/` folder of `results/DriveGuard-camera-*.zip`. It returns exactly the JSON in section 2. The models are ONNX files, not an Edge Impulse `.eim`.
+- **`drowsy`** starts after the eyes are closed for 1.5 s. Yawning is not detected.
+- **`ninja_lead`** means "somebody is there, but the eyes cannot be judged": dark sunglasses, covered face, or too dark (`low_light: true`). `confidence: 0` means that the camera stream was lost. In every case: use the IMU.
+- **Mask only:** stays `alert` / `drowsy` while the face is still found, otherwise `ninja_lead`.
+- **`no_driver`** alone must not stop IMU monitoring. Use `PARKED` only when the IMU also says `idle_parked`.
+- **`confidence`** is the share of frames in the last second that agree with the label.
+
+---
+
+## 6. Who Brings What (proposal, confirm in the group chat)
+
+| Item | Who |
+| :--- | :--- |
+| Laptop with webcam, small desk lamp | Kiên |
+| Helmet or cap, tape / Velcro, Modulino Movement, Qwiic cable | Hưng |
+| UNO Q, USB-C data cable, spare cable | Hùng |
+| Face mask, dark sunglasses, second phone for Telegram, backup video | Thịnh |
+
+---
+
+## 7. Secrets Hygiene
 Never commit keys or tokens. Set environment variables on the runtime host only:
 ```bash
 export TELEGRAM_BOT_TOKEN="..."

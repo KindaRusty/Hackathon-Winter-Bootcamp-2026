@@ -1,0 +1,12 @@
+{
+  "mediapipe": {
+    "clahe": false,
+    "brightness_threshold": 32.0,
+    "turn_threshold": 0.25
+  },
+  "onnx": {
+    "clahe": false,
+    "brightness_threshold": 32.0,
+    "turn_threshold": 0.25
+  }
+}

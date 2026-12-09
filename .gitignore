@@ -13,3 +13,17 @@ Thumbs.db
 *.tmp
 dataset_raw/
 node_modules/
+
+# Camera (Kiên): local environment, face videos and third-party datasets stay off GitHub
+.driveguard/
+datasets/
+*.avi
+*.mp4
+results/cew_errors/
+results/events/
+# Rebuilt by dataset_tests/pack_camera.py
+results/DriveGuard-camera-*.zip
+*.partial
+# IDE
+.vscode/
+.idea/
