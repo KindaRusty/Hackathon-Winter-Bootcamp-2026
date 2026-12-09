@@ -68,7 +68,8 @@ h2 { font-size: clamp(1.65rem, 3vw, 2.35rem); font-weight: 400; letter-spacing: 
 .scope label { position: relative; }
 .scope span { display: grid; align-items: center; background: transparent; border: none; font-size: .86rem; }
 .scope input:checked + span { background: var(--forest-ink); color: white; }
-.overview-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr); gap: 1rem; }
+.overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.overview-left { display: grid; gap: 1rem; min-width: 0; }
 .card { min-width: 0; background: var(--mist); border: 1px solid var(--forest-ink); border-radius: 12px; padding: clamp(1.1rem, 2.3vw, 2rem); }
 .safety { display: flex; flex-direction: column; }
 .badge { display: inline-flex; align-items: center; gap: .45em; width: fit-content; border-radius: 999px; padding: .3em .8em; font-size: .8rem; font-weight: 600; background: #e0e7e2; color: var(--forest-ink); }
@@ -77,7 +78,7 @@ h2 { font-size: clamp(1.65rem, 3vw, 2.35rem); font-weight: 400; letter-spacing: 
 .badge.danger { background: var(--red-wash); color: var(--red); }
 .badge.iris { background: var(--iris-wash); color: var(--iris); }
 #state-badge::before { content: ""; width: .5em; height: .5em; border-radius: 100%; background: currentColor; }
-.readout { flex: 1; padding: clamp(2.5rem, 6vw, 5rem) 0; }
+.readout { flex: 1; padding: clamp(1.5rem, 4vw, 3rem) 0; }
 .readout h1, .readout h3 { font-size: clamp(2.5rem, 5.5vw, 5rem); font-weight: 350; letter-spacing: -.055em; line-height: 1.04; }
 body[data-tone="warn"] .readout :is(h1, h3) { color: var(--amber); }
 body[data-tone="danger"] .readout :is(h1, h3) { color: var(--red); }
@@ -92,7 +93,7 @@ body[data-tone="danger"] .readout :is(h1, h3) { color: var(--red); }
 .facts > div:last-child { border-bottom: 0; }
 .facts dt { color: var(--secondary-ink); }
 .facts dd { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.preview { margin-top: 1rem; padding-block: .3rem; }
+.preview { padding-block: .3rem; }
 .preview summary { padding-block: .75rem; font-weight: 550; }
 .controls { justify-content: start; margin-block: .75rem; }
 .preview label { display: block; }
@@ -133,6 +134,7 @@ dialog h2 { margin-top: .7rem; }
 .action-error:empty { display: none; }
 dialog .urgent, .handset .urgent { margin-top: .8rem; width: 100%; min-height: 52px; }
 @media (max-width: 800px) {
+  .overview-grid { grid-template-columns: 1fr; }
   .mast-inner { flex-wrap: wrap; gap: 0 .75rem; padding-block: .3rem; }
   nav { width: 100%; order: 1; justify-content: space-between; }
   .sensor-grid, body[data-scope="camera"] .sensor-grid { grid-template-columns: 1fr; }

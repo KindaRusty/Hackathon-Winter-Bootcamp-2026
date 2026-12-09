@@ -32,7 +32,7 @@ function dashboard(openCamera, geolocation, expiresInMs = 60000) {
   vm.runInNewContext(app, {
     document: { body: { dataset: {} }, getElementById: (id) => elements[id] || null,
       querySelectorAll: () => [], createElement: () => canvas },
-    window: { isSecureContext: true, location: { protocol: "https:" }, addEventListener() {} },
+    window: { __DG_NO_AUTOCAM: true, isSecureContext: true, location: { protocol: "https:" }, addEventListener() {} },
     navigator: { geolocation, mediaDevices: {
       getUserMedia: openCamera,
       enumerateDevices: async () => ["first", "second"].map((id) => ({ kind: "videoinput", label: id, deviceId: id })),
@@ -58,7 +58,7 @@ function dashboard(openCamera, geolocation, expiresInMs = 60000) {
 }
 
 test("reports camera permission denial and a blocked camera distinctly", async () => {
-  for (const [name, expected] of [["NotAllowedError", "bị từ chối"], ["NotReadableError", "chưa khả dụng"]]) {
+  for (const [name, expected] of [["NotAllowedError", "permission denied"], ["NotReadableError", "unavailable"]]) {
     const ui = dashboard(async () => { throw Object.assign(new Error(), { name }); });
     await ui.click("camera-check-btn");
     assert.match(ui.elements["camera-preview-status"].textContent, new RegExp(expected));

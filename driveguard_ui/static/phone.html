@@ -1,15 +1,15 @@
 ﻿<!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q · Màn hình điện thoại</title>
+  <title>DriveGuard Q · Phone screen</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body data-page="phone">
   <header class="mast"><div class="mast-inner">
     <a class="brand" href="/"><i aria-hidden="true"></i>DriveGuard Q</a>
-    <a class="phone-link" href="/">Tổng quan <span aria-hidden="true">↗</span></a>
+    <a class="phone-link" href="/">Overview <span aria-hidden="true">↗</span></a>
   </div></header>
   <main class="handset">
     <section class="card" style="padding: 14px 16px;">
@@ -52,29 +52,29 @@
     </section>
 
     <section class="card safety" aria-labelledby="hero-state">
-      <div class="card-line"><p class="eyebrow">Trạng thái tài xế</p><span id="state-badge" class="badge">Chờ dữ liệu</span></div>
-      <div class="readout"><h1 id="hero-state" role="status">Chờ tín hiệu</h1>
+      <div class="card-line"><p class="eyebrow">Driver status</p><span id="state-badge" class="badge">Waiting for data</span></div>
+      <div class="readout"><h1 id="hero-state" role="status">Waiting for signal</h1>
         <div id="phone-countdown-box" class="hidden">
-          <div class="seconds"><strong id="phone-countdown-num">—</strong> giây</div>
-          <progress id="phone-countdown-bar" max="10" aria-label="Thời gian còn lại" hidden></progress>
-          <button id="phone-cancel-btn" class="urgent">Tôi ổn · Hủy SOS</button>
+          <div class="seconds"><strong id="phone-countdown-num">—</strong> seconds</div>
+          <progress id="phone-countdown-bar" max="10" aria-label="Time remaining" hidden></progress>
+          <button id="phone-cancel-btn" class="urgent">I'm OK · Cancel SOS</button>
         </div>
-        <button id="reset-btn" class="urgent hidden">Đặt lại sau SOS</button>
-        <p id="hero-note">Chưa có dữ liệu từ hệ thống giám sát.</p>
+        <button id="reset-btn" class="urgent hidden">Reset after SOS</button>
+        <p id="hero-note">No data from the monitoring system yet.</p>
       </div>
       <p class="connection-note hidden" role="status"></p><p class="action-error" role="alert"></p>
-      <div class="card-line ruled"><button id="audio-btn" class="solid" aria-pressed="false">Bật âm báo</button><span id="conn-pill" role="status">Đang kết nối</span></div>
+      <div class="card-line ruled"><button id="audio-btn" class="solid" aria-pressed="false">Enable alarm</button><span id="conn-pill" role="status">Connecting</span></div>
     </section>
-    <section class="card"><div class="card-line"><h2>Camera điện thoại</h2><span id="phone-cam-status" class="badge">Đã tắt</span></div>
-      <video id="phone-video" class="hidden" aria-label="Camera điện thoại" playsinline muted autoplay></video>
-      <button id="phone-cam-btn" class="camera-toggle">Bật camera</button><p id="phone-cam-hint" role="status" class="hidden"></p>
+    <section class="card"><div class="card-line"><h2>Phone camera</h2><span id="phone-cam-status" class="badge">Off</span></div>
+      <video id="phone-video" class="hidden" aria-label="Phone camera" playsinline muted autoplay></video>
+      <button id="phone-cam-btn" class="camera-toggle">Start camera</button><p id="phone-cam-hint" role="status" class="hidden"></p>
     </section>
-    <section class="card"><h2>Tín hiệu thiết bị</h2>
-      <dl class="facts"><div><dt>Chế độ</dt><dd id="mode-text">—</dd></div>
-        <div><dt>Vision</dt><dd id="vision-label">Chưa có dữ liệu</dd></div>
-        <div><dt>IMU</dt><dd id="imu-label">Chưa có dữ liệu</dd></div>
-        <div><dt>Nguồn camera</dt><dd id="diag-source">—</dd></div>
-        <div><dt>Thông báo SOS</dt><dd id="tg-status-pill">—</dd></div></dl>
+    <section class="card"><h2>Device signals</h2>
+      <dl class="facts"><div><dt>Mode</dt><dd id="mode-text">—</dd></div>
+        <div><dt>Vision</dt><dd id="vision-label">No data</dd></div>
+        <div><dt>IMU</dt><dd id="imu-label">No data</dd></div>
+        <div><dt>Camera source</dt><dd id="diag-source">—</dd></div>
+        <div><dt>SOS alerts</dt><dd id="tg-status-pill">—</dd></div></dl>
     </section>
   </main>
   <script src="/static/app.js"></script>

@@ -105,7 +105,7 @@
     const btn = byId("audio-btn");
     if (!btn) return;
     btn.setAttribute("aria-pressed", String(audioArmed));
-    btn.textContent = audioArmed ? "Tắt âm báo" : "Bật âm báo";
+    btn.textContent = audioArmed ? "Mute alarm" : "Enable alarm";
   }
 
   function armAudio() {
@@ -266,7 +266,7 @@
       // A newer stream message may have arrived while the request was in flight.
       if (before === latestSnap) renderSnapshot(snap);
     } catch {
-      errors.forEach((el) => { el.textContent = "Chưa xác nhận được thao tác. Kiểm tra kết nối và thử lại."; });
+      errors.forEach((el) => { el.textContent = "Action not confirmed. Check the connection and try again."; });
     }
   }
 
@@ -304,10 +304,10 @@
             : "warn",
         badgeText:
           item.telegram_status === "sent"
-            ? "Đã gửi Telegram"
+            ? "Telegram sent"
             : String(item.telegram_status || "").startsWith("failed")
-            ? "Lưu cục bộ · Lỗi Telegram"
-            : "Đã lưu cục bộ",
+            ? "Saved locally · Telegram error"
+            : "Saved locally",
         metric: Number(item.g_peak || 0).toFixed(2) + " G",
       });
     });
@@ -331,7 +331,7 @@
 
     if (combined.length === 0) {
       tbody.innerHTML =
-        '<tr><td colspan="5" >Chưa ghi nhận sự kiện an toàn.</td></tr>';
+        '<tr><td colspan="5" >No safety events recorded yet.</td></tr>';
       return;
     }
 
@@ -340,26 +340,26 @@
       const tr = document.createElement("tr");
 
       const tdTime = document.createElement("td");
-      tdTime.dataset.label = "Giờ (ICT)";
+      tdTime.dataset.label = "Time (ICT)";
       tdTime.textContent = formatLocalTime(row.time_local);
 
       const tdEvent = document.createElement("td");
-      tdEvent.dataset.label = "Sự kiện";
-      tdEvent.textContent = row.title;
+      tdEvent.dataset.label = "Event";
+      tdEvent.textContent = String(row.title).replace(/ALERT/g, "FOCUS");
 
       const tdDetail = document.createElement("td");
-      tdDetail.dataset.label = "Chi tiết";
+      tdDetail.dataset.label = "Details";
       tdDetail.textContent = row.detail;
 
       const tdStatus = document.createElement("td");
-      tdStatus.dataset.label = "Trạng thái";
+      tdStatus.dataset.label = "Status";
       const badge = document.createElement("span");
       badge.className = "badge " + row.badgeClass;
-      badge.textContent = row.badgeText;
+      badge.textContent = String(row.badgeText).replace(/ALERT/g, "FOCUS");
       tdStatus.appendChild(badge);
 
       const tdMetric = document.createElement("td");
-      tdMetric.dataset.label = "Chỉ số";
+      tdMetric.dataset.label = "Metric";
       tdMetric.textContent = row.metric;
 
       tr.appendChild(tdTime);
@@ -371,19 +371,19 @@
     });
   }
 
-  const noData = "Chưa có dữ liệu";
+  const noData = "No data";
   const safetyLabels = {
-    ALERT: ["Tỉnh táo", "Bình thường", "ok"],
-    PARKED: ["Xe đang đỗ", "Đang chờ", "muted"],
-    DROWSY: ["Buồn ngủ", "Cảnh báo", "warn"],
-    LOOK_AWAY: ["Mất tập trung", "Cảnh báo", "warn"],
-    NINJA_IMU: ["Tầm nhìn hạn chế", "Cảnh báo", "warn"],
-    CRASH_COUNTDOWN: ["Đếm ngược SOS", "Khẩn cấp", "danger"],
-    SOS: ["SOS", "Khẩn cấp", "danger"],
+    ALERT: ["Focus", "Normal", "ok"],
+    PARKED: ["Parked", "Idle", "muted"],
+    DROWSY: ["Drowsy", "Warning", "warn"],
+    LOOK_AWAY: ["Distracted", "Warning", "warn"],
+    NINJA_IMU: ["Limited vision", "Warning", "warn"],
+    CRASH_COUNTDOWN: ["SOS countdown", "Emergency", "danger"],
+    SOS: ["SOS", "Emergency", "danger"],
   };
-  const eyes = {alert: "Mắt mở", drowsy: "Mắt nhắm", ninja_lead: "Bị che khuất", no_driver: "Không thấy tài xế"};
-  const motion = {normal_ride: "Di chuyển bình thường", idle_parked: "Đang đỗ", drowsy_nod: "Gật đầu", crash_impact: "Va chạm", helmet_tap: "Chạm mũ bảo hiểm"};
-  const sources = {phone: "Điện thoại (Wi-Fi)", laptop: "Camera laptop", "laptop-browser": "Trình duyệt laptop", usb: "Camera USB", none: "Chưa có nguồn"};
+  const eyes = {alert: "Eyes open", drowsy: "Eyes closed", ninja_lead: "Occluded", no_driver: "No driver"};
+  const motion = {normal_ride: "Normal riding", idle_parked: "Parked", drowsy_nod: "Head nod", crash_impact: "Impact", helmet_tap: "Helmet tap"};
+  const sources = {phone: "Phone (Wi-Fi)", laptop: "Laptop camera", "laptop-browser": "Laptop browser", usb: "USB camera", none: "No source"};
 
   function visualState(snap) {
     if (snap.has_state === false) return null;
@@ -419,21 +419,21 @@
   function renderSensors(vision, imu) {
     setText("vision-label", eyes[vision.label] || vision.label || noData);
     confidence("vision", vision.confidence);
-    setText("vision-cal", vision.calibrating == null ? "—" : vision.calibrating ? "Đang hiệu chuẩn" : "Sẵn sàng");
+    setText("vision-cal", vision.calibrating == null ? "—" : vision.calibrating ? "Calibrating" : "Ready");
     const obscured = ["no_driver", "ninja_lead"].includes(vision.label) || vision.low_light;
-    const pose = obscured || vision.looking_away == null ? null : vision.looking_away ? "Nhìn sang bên" : "Nhìn phía trước";
-    setText("attn-label", vision.low_light ? "Thiếu sáng" : obscured ? "Chưa thấy rõ mặt" : pose || noData);
+    const pose = obscured || vision.looking_away == null ? null : vision.looking_away ? "Looking aside" : "Looking ahead";
+    setText("attn-label", vision.low_light ? "Low light" : obscured ? "Face not visible" : pose || noData);
     setText("attn-pose", pose || "—");
-    setText("attn-light", vision.low_light == null ? "—" : vision.low_light ? "Thiếu sáng" : "Bình thường");
+    setText("attn-light", vision.low_light == null ? "—" : vision.low_light ? "Low light" : "Normal");
     setText("imu-label", motion[imu.label] || imu.label || noData);
     confidence("imu", imu.confidence);
     setText("imu-gpeak", measure(imu.g_peak, 2, " G"));
     setText("imu-live", measure(imu.g_live, 2, " G") + " / " + measure(imu.gyro_dps, 0, "°/s"));
     setText("imu-tilt", measure(imu.tilt_deg, 1, "°"));
-    setText("imu-link", imu.connected == null ? "—" : !imu.connected ? "Chưa kết nối" :
-      Number.isFinite(imu.sample_hz) ? imu.sample_hz + " Hz" : "Đã kết nối");
-    setText("imu-stage", imu.post_impact_still ? "Đã xác nhận" : imu.verifying_crash ? "Đang xác minh" :
-      imu.post_impact_still === false || imu.verifying_crash === false ? "Sẵn sàng" : "—");
+    setText("imu-link", imu.connected == null ? "—" : !imu.connected ? "Not connected" :
+      Number.isFinite(imu.sample_hz) ? imu.sample_hz + " Hz" : "Connected");
+    setText("imu-stage", imu.post_impact_still ? "Confirmed" : imu.verifying_crash ? "Verifying" :
+      imu.post_impact_still === false || imu.verifying_crash === false ? "Ready" : "—");
   }
 
   function renderCountdown(snap, previousState) {
@@ -466,15 +466,15 @@
     const imu = sensorValues(snap, "imu");
     const state = snap.has_state === false ? null : snap.state;
     const visual = visualState(snap);
-    const [title, badge, tone] = safetyLabels[visual] || ["Chờ tín hiệu", "Chờ dữ liệu", "muted"];
+    const [title, badge, tone] = safetyLabels[visual] || ["Waiting for signal", "Waiting for data", "muted"];
     document.body.dataset.tone = tone;
     setText("hero-state", title);
-    setText("hero-note", state ? snap.status_note || "" : "Chưa có dữ liệu từ hệ thống giám sát.");
+    setText("hero-note", state ? snap.status_note || "" : "No data from the monitoring system yet.");
     setText("state-badge", badge);
     if (byId("state-badge")) byId("state-badge").className = "badge " + tone;
-    setText("mode-text", state ? (snap.mode === "NINJA_IMU" ? "Theo dõi bằng IMU" : "Chế độ ô tô") : "—");
+    setText("mode-text", state ? (snap.mode === "NINJA_IMU" ? "IMU monitoring" : "Car mode") : "—");
     setText("diag-source", sources[snap.camera_source] || snap.camera_source || noData);
-    setText("tg-status-pill", snap.telegram_configured ? "Telegram và nhật ký cục bộ" : "Chỉ lưu nhật ký cục bộ");
+    setText("tg-status-pill", snap.telegram_configured ? "Telegram + local log" : "Local log only");
     byId("pothole-badge")?.classList.toggle("hidden", !snap.pothole_rejected);
     syncAlarmLoop(visual);
     renderSensors(vision, imu);
@@ -492,14 +492,14 @@
   function updatePhoneCameraHint(httpsPort) {
     const hint = byId("phone-cam-hint");
     if (!hint || window.isSecureContext) return;
-    hint.textContent = "Camera điện thoại cần HTTPS.";
+    hint.textContent = "Phone camera needs HTTPS.";
     if (httpsPort) {
       const url = new URL("/phone", window.location.href);
       url.protocol = "https:";
       url.port = httpsPort;
       const link = document.createElement("a");
       link.href = url.href;
-      link.textContent = "Mở kết nối HTTPS";
+      link.textContent = "Open HTTPS connection";
       hint.append(" ", link);
     }
     hint.classList.remove("hidden");
@@ -522,10 +522,10 @@
       video.classList.add("hidden");
     }
     if (btn) {
-      btn.textContent = "Bật camera";
+      btn.textContent = "Start camera";
     }
     if (status) {
-      status.textContent = "Đã tắt";
+      status.textContent = "Off";
       status.classList.remove("ok");
     }
   }
@@ -577,7 +577,7 @@
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       if (window.isSecureContext && hint) {
-        hint.textContent = "Trình duyệt này chưa hỗ trợ camera.";
+        hint.textContent = "This browser does not support camera access.";
         hint.classList.remove("hidden");
       } else {
         updatePhoneCameraHint(latestSnap?.https_port);
@@ -601,22 +601,22 @@
       }
       phoneStreaming = true;
       if (btn) {
-        btn.textContent = "Dừng camera";
+        btn.textContent = "Stop camera";
       }
       if (status) {
-        status.textContent = "Đang truyền";
+        status.textContent = "Streaming";
         status.classList.add("ok");
       }
       if (hint) hint.classList.add("hidden");
       phoneUpload = new AbortController();
       pumpBrowserFrames(video, "phone", phoneUpload.signal, function (sent) {
-        if (status) status.textContent = sent === null ? "Đang thử lại" : "Đang truyền · " + sent + " khung";
+        if (status) status.textContent = sent === null ? "Retrying" : "Streaming · " + sent + " frames";
       });
     } catch (err) {
       stopPhoneCamera();
       if (hint) {
         hint.textContent =
-          "Chưa thể mở camera (" + (err && err.message ? err.message : err) + ").";
+          "Cannot open camera (" + (err && err.message ? err.message : err) + ").";
         hint.classList.remove("hidden");
       }
     }
@@ -629,15 +629,15 @@
   function connection(label, stale = false) {
     setText("conn-pill", label);
     if (stale) {
-      setText("state-badge", latestSnap?.has_state ? "Dữ liệu lần cuối" : "Chờ dữ liệu");
+      setText("state-badge", latestSnap?.has_state ? "Last data" : "Waiting for data");
       const badge = byId("state-badge");
       if (badge) badge.className = "badge warn";
     }
     document.querySelectorAll(".connection-note").forEach((note) => {
       note.classList.toggle("hidden", !stale);
       const message = stale && latestSnap
-        ? "Mất kết nối · Dữ liệu lần cuối lúc " + new Date(latestSnap.updated_ts * 1000).toLocaleTimeString("vi-VN")
-        : "Chưa nhận được dữ liệu. Đang kết nối lại…";
+        ? "Disconnected · Last data at " + new Date(latestSnap.updated_ts * 1000).toLocaleTimeString("en-GB")
+        : "No data received. Reconnecting…";
       if (stale && note.textContent !== message) note.textContent = message;
     });
   }
@@ -650,9 +650,9 @@
       const snap = await res.json();
       if (generation !== transportGeneration) return;
       if (previous === latestSnap) renderSnapshot(snap);
-      connection("Đang cập nhật · HTTP");
+      connection("Updating · HTTP");
     } catch {
-      if (generation === transportGeneration) connection("Mất kết nối", true);
+      if (generation === transportGeneration) connection("Disconnected", true);
     }
     if (generation === transportGeneration) pollTimer = setTimeout(() => poll(generation), 1000);
   }
@@ -667,7 +667,7 @@
     startFallbackPolling();
     if (typeof EventSource === "undefined") return;
     const es = new EventSource("/api/events");
-    es.onopen = () => { if (!latestSnap) connection("Đang chờ bản tin"); };
+    es.onopen = () => { if (!latestSnap) connection("Waiting for update"); };
     es.onmessage = (event) => {
       let snap;
       try { snap = JSON.parse(event.data); } catch { return; }
@@ -677,10 +677,10 @@
         pollTimer = null;
       }
       renderSnapshot(snap);
-      connection("Trực tiếp · SSE");
+      connection("Live · SSE");
     };
     es.onerror = () => {
-      if (pollTimer === null) connection("Đang kết nối lại");
+      if (pollTimer === null) connection("Reconnecting");
       startFallbackPolling();
     };
   }
@@ -942,10 +942,10 @@
           showBoardImage(usesSelectedCamera() ? blob : null);
           if (frameUrl) {
             setStatus(latestSnap?.vision?.low_light
-              ? "Ảnh quá tối để nhận diện mắt. Kiểm tra nắp che hoặc chọn camera khác."
-              : "Đang hiển thị hình ảnh UNO Q nhận được.");
+              ? "Image too dark to detect eyes. Check the lens cover or pick another camera."
+              : "Showing the image received by UNO Q.");
           } else {
-            setStatus(uploadFailed ? "Chưa gửi được hình ảnh đến UNO Q. Đang thử lại…" : "Đang chờ hình ảnh");
+            setStatus(uploadFailed ? "Could not send frames to UNO Q. Retrying…" : "Waiting for image");
           }
         }
         setTimeout(function () {
@@ -976,10 +976,10 @@
       panel.classList.remove("hidden");
       check.setAttribute("aria-expanded", "true");
       if (!navigator.mediaDevices?.getUserMedia) {
-        setStatus("Mở dashboard qua localhost hoặc HTTPS để dùng camera.");
+        setStatus("Open the dashboard via localhost or HTTPS to use the camera.");
         return;
       }
-      setStatus("Đang chờ quyền truy cập camera.");
+      setStatus("Waiting for camera permission.");
       try {
         const next = await navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -997,7 +997,7 @@
         track.addEventListener("ended", function () {
           if (request !== requestId) return;
           releaseCamera();
-          setStatus("Camera bị ngắt. Kiểm tra kết nối hoặc chọn thiết bị khác.");
+          setStatus("Camera disconnected. Check the connection or pick another device.");
         });
         video.srcObject = stream;
         video.classList.remove("hidden");
@@ -1010,14 +1010,14 @@
         select.value = track.getSettings().deviceId || deviceId || cameras[0]?.deviceId || "";
         select.disabled = cameras.length === 0;
         use.disabled = false;
-        setStatus("Đang xem thử. Chọn Dùng camera này để gửi hình ảnh đến UNO Q.");
+        setStatus("Previewing. Choose Use this camera to send frames to UNO Q.");
       } catch (error) {
         if (request !== requestId) return;
         releaseCamera();
         select.disabled = select.options.length === 0;
         setStatus(error.name === "NotAllowedError" || error.name === "SecurityError"
-          ? "Quyền truy cập camera bị từ chối. Hãy cấp quyền trong trình duyệt và thử lại."
-          : "Camera chưa khả dụng. Đóng ứng dụng đang dùng camera, kiểm tra nắp che hoặc chọn thiết bị khác.");
+          ? "Camera permission denied. Allow it in the browser and try again."
+          : "Camera unavailable. Close other apps using it, check the lens cover or pick another device.");
       }
     }
 
@@ -1029,7 +1029,7 @@
       checking = false;
       video.classList.add("hidden");
       use.disabled = true;
-      setStatus("Đang chờ hình ảnh từ camera đã chọn.");
+      setStatus("Waiting for frames from the selected camera.");
       stop.focus();
       refreshPreview();
       pumpBrowserFrames(video, "laptop-browser", upload.signal, function (sent) {
@@ -1042,7 +1042,7 @@
       panel.classList.add("hidden");
       check.setAttribute("aria-expanded", "false");
       check.focus();
-      setStatus("Đã dừng camera trình duyệt.");
+      setStatus("Browser camera stopped.");
       refreshPreview();
     });
     window.addEventListener("pagehide", releaseCamera);
@@ -1050,6 +1050,12 @@
       if (preview.open) refreshPreview();
       else showBoardImage(null);
     });
+    // Auto-start: open the browser camera and stream it to UNO Q as soon as the page loads.
+    if (preview.open && !window.__DG_NO_AUTOCAM) {
+      openCamera("").then(function () {
+        if (stream && !upload) use.click();
+      });
+    }
   }
 
   initLedMatrix();

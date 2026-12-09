@@ -399,7 +399,7 @@ class DriveGuardServer:
     def _default_note_for(state: str, mode: str) -> str:
         notes = {
             "PARKED": "Vehicle parked — monitoring idle",
-            "ALERT": "Car Mode active — driver alert",
+            "ALERT": "Car Mode active — driver focused",
             "DROWSY": "Drowsiness detected — wake-up alarm active",
             "NINJA_IMU": "Ninja Lead Mode — Modulino IMU monitoring active",
             "CRASH_COUNTDOWN": "2-stage crash detected — cancel within countdown",
@@ -747,7 +747,7 @@ class DriveGuardServer:
                     "countdown": 10,
                     "vision": {"label": "alert", "confidence": 0.97, "low_light": False, "looking_away": False},
                     "imu": {"label": "normal_ride", "confidence": 0.94, "g_peak": 1.01, "post_impact_still": False},
-                    "status_note": "Act 1: Car Mode — Driver alert & eyes open",
+                    "status_note": "Act 1: Car Mode — Driver focused & eyes open",
                 }
             )
         if name == "car_drowsy":

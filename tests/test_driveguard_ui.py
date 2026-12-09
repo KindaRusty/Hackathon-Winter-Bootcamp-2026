@@ -126,7 +126,7 @@ class DriveGuardUITests(unittest.TestCase):
     def test_2_http_pages_static_and_state_schema(self) -> None:
         for path, needle in [
             ("/", "DriveGuard Q"),
-            ("/phone", "Tôi ổn · Hủy SOS"),
+            ("/phone", "I'm OK · Cancel SOS"),
             ("/static/app.js", "EventSource"),
             ("/static/styles.css", "--forest-ink"),
         ]:

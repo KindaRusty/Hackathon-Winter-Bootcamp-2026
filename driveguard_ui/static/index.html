@@ -1,41 +1,42 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q · Giám sát an toàn</title>
+  <title>DriveGuard Q · Safety monitor</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body data-page="dashboard">
-  <a class="skip" href="#overview">Đến nội dung chính</a>
+  <a class="skip" href="#overview">Skip to main content</a>
   <header class="mast">
     <div class="mast-inner">
       <a class="brand" href="/"><i aria-hidden="true"></i>DriveGuard Q</a>
-      <nav aria-label="Điều hướng chính">
-        <a href="#overview">Tổng quan</a><a href="#telemetry">Vision &amp; IMU</a>
-        <a href="#activity">Nhật ký</a><a href="#demo">Demo</a>
+      <nav aria-label="Main navigation">
+        <a href="#overview">Overview</a><a href="#telemetry">Vision &amp; IMU</a>
+        <a href="#activity">Log</a><a href="#demo">Demo</a>
       </nav>
-      <a class="phone-link" href="/phone">Màn hình điện thoại <span aria-hidden="true">↗</span></a>
+      <a class="phone-link" href="/phone">Phone screen <span aria-hidden="true">↗</span></a>
     </div>
   </header>
   <main class="workspace">
     <section id="overview" aria-labelledby="overview-title">
       <div class="section-head">
-        <div><p class="eyebrow">DriveGuard / UNO Q</p><h1 id="overview-title">Tổng quan an toàn</h1></div>
-        <fieldset class="scope"><legend class="sr-only">Phạm vi hiển thị</legend>
+        <div><p class="eyebrow">DriveGuard / UNO Q</p><h1 id="overview-title">Safety overview</h1></div>
+        <fieldset class="scope"><legend class="sr-only">Display scope</legend>
           <label><input type="radio" name="scope" value="camera"><span>Camera Only</span></label>
           <label><input type="radio" name="scope" value="fusion" checked><span>Full Fusion</span></label>
         </fieldset>
       </div>
       <div class="overview-grid">
+        <div class="overview-left">
         <article class="card safety">
-          <div class="card-line"><h2 class="eyebrow">Trạng thái tài xế</h2><span id="state-badge" class="badge">Chờ dữ liệu</span></div>
-          <div class="readout"><h3 id="hero-state" role="status">Chờ tín hiệu</h3>
-            <p id="hero-note">Chưa có dữ liệu từ hệ thống giám sát.</p>
-            <span id="pothole-badge" class="badge fusion hidden">Đã lọc rung do ổ gà</span>
+          <div class="card-line"><h2 class="eyebrow">Driver status</h2><span id="state-badge" class="badge">Waiting for data</span></div>
+          <div class="readout"><h3 id="hero-state" role="status">Waiting for signal</h3>
+            <p id="hero-note">No data from the monitoring system yet.</p>
+            <span id="pothole-badge" class="badge fusion hidden">Pothole bump filtered</span>
           </div>
-          <div class="card-line ruled"><button id="audio-btn" class="solid" type="button" aria-pressed="false">Bật âm báo</button>
-            <button id="reset-btn" class="urgent hidden" type="button">Đặt lại sau SOS</button>
+          <div class="card-line ruled"><button id="audio-btn" class="solid" type="button" aria-pressed="false">Enable alarm</button>
+            <button id="reset-btn" class="urgent hidden" type="button">Reset after SOS</button>
             <span id="mode-text" class="subtle"></span></div>
           <p class="connection-note hidden" role="status"></p>
         </article>
@@ -43,76 +44,77 @@
           <div class="card-line"><h2>LED Matrix</h2><span class="tech">UNO Q · 8 × 13</span></div>
           <div class="matrix-panel"><div id="led-matrix" aria-hidden="true"></div></div>
           <dl class="facts">
-            <div><dt>Nguồn camera</dt><dd id="diag-source">Chưa có dữ liệu</dd></div>
-            <div><dt>Kết nối</dt><dd id="conn-pill" role="status">Đang kết nối</dd></div>
+            <div><dt>Camera source</dt><dd id="diag-source">No data</dd></div>
+            <div><dt>Connection</dt><dd id="conn-pill" role="status">Connecting</dd></div>
           </dl>
         </aside>
-      </div>
-      <details id="camera-preview" class="card preview">
-        <summary>Xem và chọn camera</summary>
-        <div class="controls"><button id="camera-check-btn" type="button" aria-controls="camera-check-panel" aria-expanded="false">Kiểm tra camera trình duyệt</button></div>
-        <div id="camera-check-panel" class="hidden">
-          <label for="camera-device">Thiết bị camera</label><select id="camera-device" disabled></select>
-          <div class="controls"><button id="camera-use-btn" class="solid" type="button" disabled>Dùng camera này</button>
-            <button id="camera-stop-btn" type="button">Dừng camera trình duyệt</button></div>
         </div>
-        <p id="camera-preview-status" role="status">Đang chờ hình ảnh</p>
-        <img id="camera-preview-image" class="hidden" alt="Hình ảnh camera đang gửi đến UNO Q">
-        <video id="camera-local-video" class="hidden" aria-label="Xem thử camera" playsinline muted autoplay></video>
+      <details id="camera-preview" class="card preview" open>
+        <summary>Live camera</summary>
+        <div class="controls"><button id="camera-check-btn" type="button" aria-controls="camera-check-panel" aria-expanded="false">Check browser camera</button></div>
+        <div id="camera-check-panel" class="hidden">
+          <label for="camera-device">Camera device</label><select id="camera-device" disabled></select>
+          <div class="controls"><button id="camera-use-btn" class="solid" type="button" disabled>Use this camera</button>
+            <button id="camera-stop-btn" type="button">Stop browser camera</button></div>
+        </div>
+        <p id="camera-preview-status" role="status">Waiting for image</p>
+        <img id="camera-preview-image" class="hidden" alt="Camera image sent to UNO Q">
+        <video id="camera-local-video" class="hidden" aria-label="Camera preview" playsinline muted autoplay></video>
       </details>
+      </div>
     </section>
     <section id="telemetry" aria-labelledby="sensor-title">
       <div class="section-head"><h2 id="sensor-title">Vision &amp; IMU</h2></div>
       <div class="sensor-grid">
         <article class="card sensor">
-          <p class="eyebrow">Vision · Mắt</p><h3 id="vision-label">Chưa có dữ liệu</h3>
-          <dl class="facts"><div><dt>Độ tin cậy</dt><dd id="vision-conf">—</dd></div></dl>
-          <progress id="vision-bar" aria-label="Độ tin cậy nhận diện mắt" max="100" hidden></progress>
-          <dl class="facts"><div><dt>Hiệu chuẩn</dt><dd id="vision-cal">—</dd></div></dl>
+          <p class="eyebrow">Vision · Eyes</p><h3 id="vision-label">No data</h3>
+          <dl class="facts"><div><dt>Confidence</dt><dd id="vision-conf">—</dd></div></dl>
+          <progress id="vision-bar" aria-label="Eye detection confidence" max="100" hidden></progress>
+          <dl class="facts"><div><dt>Calibration</dt><dd id="vision-cal">—</dd></div></dl>
         </article>
         <article class="card sensor">
-          <p class="eyebrow">Vision · Hướng nhìn</p><h3 id="attn-label">Chưa có dữ liệu</h3>
-          <dl class="facts"><div><dt>Hướng mặt</dt><dd id="attn-pose">—</dd></div>
-            <div><dt>Ánh sáng</dt><dd id="attn-light">—</dd></div></dl>
+          <p class="eyebrow">Vision · Gaze</p><h3 id="attn-label">No data</h3>
+          <dl class="facts"><div><dt>Face direction</dt><dd id="attn-pose">—</dd></div>
+            <div><dt>Lighting</dt><dd id="attn-light">—</dd></div></dl>
         </article>
         <article id="imu-card" class="card sensor fusion">
-          <p class="eyebrow">Modulino · IMU 6 trục</p><h3 id="imu-label">Chưa có dữ liệu</h3>
-          <dl class="facts"><div><dt>Độ tin cậy</dt><dd id="imu-conf">—</dd></div></dl>
-          <progress id="imu-bar" aria-label="Độ tin cậy IMU" max="100" hidden></progress>
-          <dl class="facts"><div><dt>Đỉnh va chạm</dt><dd id="imu-gpeak">—</dd></div>
-            <div><dt>Gia tốc / tốc độ góc</dt><dd id="imu-live">—</dd></div>
-            <div><dt>Góc nghiêng</dt><dd id="imu-tilt">—</dd></div>
-            <div><dt>Bộ lọc va chạm</dt><dd id="imu-stage">—</dd></div>
-            <div><dt>Kết nối IMU</dt><dd id="imu-link">—</dd></div></dl>
+          <p class="eyebrow">Modulino · 6-axis IMU</p><h3 id="imu-label">No data</h3>
+          <dl class="facts"><div><dt>Confidence</dt><dd id="imu-conf">—</dd></div></dl>
+          <progress id="imu-bar" aria-label="IMU confidence" max="100" hidden></progress>
+          <dl class="facts"><div><dt>Peak impact</dt><dd id="imu-gpeak">—</dd></div>
+            <div><dt>Accel / angular rate</dt><dd id="imu-live">—</dd></div>
+            <div><dt>Tilt angle</dt><dd id="imu-tilt">—</dd></div>
+            <div><dt>Impact filter</dt><dd id="imu-stage">—</dd></div>
+            <div><dt>IMU link</dt><dd id="imu-link">—</dd></div></dl>
         </article>
       </div>
     </section>
     <section id="activity" aria-labelledby="log-title">
-      <div class="section-head"><h2 id="log-title">Nhật ký an toàn</h2><button id="clear-log-btn" type="button">Xóa nhật ký</button></div>
+      <div class="section-head"><h2 id="log-title">Safety log</h2><button id="clear-log-btn" type="button">Clear log</button></div>
       <div class="card log-card"><table aria-labelledby="log-title"><thead><tr>
-        <th>Giờ (ICT)</th><th>Sự kiện</th><th>Chi tiết</th><th>Trạng thái</th><th>Chỉ số</th>
-      </tr></thead><tbody id="log-tbody"><tr><td colspan="5">Đang tải nhật ký…</td></tr></tbody></table></div>
+        <th>Time (ICT)</th><th>Event</th><th>Details</th><th>Status</th><th>Metric</th>
+      </tr></thead><tbody id="log-tbody"><tr><td colspan="5">Loading log…</td></tr></tbody></table></div>
     </section>
     <section id="demo" class="card demo" aria-labelledby="demo-title">
-      <div class="section-head"><h2 id="demo-title">Demo</h2><span class="badge iris">Mô phỏng tình huống</span></div>
+      <div class="section-head"><h2 id="demo-title">Demo</h2><span class="badge iris">Scenario simulation</span></div>
       <div class="demo-grid">
-        <div><h3>Trạng thái thường</h3><button data-scenario="car_alert">Tỉnh táo</button><button data-scenario="parked">Xe đang đỗ</button></div>
-        <div><h3>Sự chú ý</h3><button data-scenario="car_drowsy">Nhắm mắt kéo dài</button><button data-scenario="camera_look_away">Nhìn sang bên</button></div>
-        <div><h3>Tầm nhìn</h3><button data-scenario="ninja_imu">Mặt bị che</button><button data-scenario="camera_low_light">Thiếu sáng</button></div>
-        <div class="fusion"><h3>Chuyển động</h3><button data-scenario="ninja_drowsy">Gật đầu</button><button data-scenario="pothole_rejected">Qua ổ gà</button></div>
-        <div class="fusion"><h3>Va chạm &amp; SOS</h3><button data-scenario="crash_countdown">Đếm ngược SOS</button><button data-scenario="cancel">Hủy / đặt lại</button><button data-scenario="crash_sos">SOS ngay</button></div>
-        <div class="fusion"><h3>Gửi thông báo</h3><p id="tg-status-pill">Đang kết nối</p><button id="test-sos-btn">Gửi SOS thử</button></div>
+        <div><h3>Normal states</h3><button data-scenario="car_alert">Focus</button><button data-scenario="parked">Vehicle parked</button></div>
+        <div><h3>Attention</h3><button data-scenario="car_drowsy">Prolonged eye closure</button><button data-scenario="camera_look_away">Looking aside</button></div>
+        <div><h3>Visibility</h3><button data-scenario="ninja_imu">Face covered</button><button data-scenario="camera_low_light">Low light</button></div>
+        <div class="fusion"><h3>Motion</h3><button data-scenario="ninja_drowsy">Head nod</button><button data-scenario="pothole_rejected">Pothole</button></div>
+        <div class="fusion"><h3>Impact &amp; SOS</h3><button data-scenario="crash_countdown">SOS countdown</button><button data-scenario="cancel">Cancel / reset</button><button data-scenario="crash_sos">SOS now</button></div>
+        <div class="fusion"><h3>Notifications</h3><p id="tg-status-pill">Connecting</p><button id="test-sos-btn">Send test SOS</button></div>
       </div>
     </section>
     <p class="action-error" role="alert"></p>
   </main>
   <dialog id="crash-overlay" aria-labelledby="overlay-title" aria-describedby="overlay-info">
-    <p class="eyebrow">Đã phát hiện va chạm</p><h2 id="overlay-title">Đếm ngược gửi SOS</h2>
-    <div class="seconds"><strong id="overlay-countdown">—</strong> giây</div>
-    <progress id="overlay-bar" aria-label="Thời gian còn lại" max="10" hidden></progress>
-    <p id="overlay-info">Hủy SOS nếu bạn an toàn.</p><p class="action-error" role="alert"></p>
+    <p class="eyebrow">Impact detected</p><h2 id="overlay-title">SOS countdown</h2>
+    <div class="seconds"><strong id="overlay-countdown">—</strong> seconds</div>
+    <progress id="overlay-bar" aria-label="Time remaining" max="10" hidden></progress>
+    <p id="overlay-info">Cancel the SOS if you are safe.</p><p class="action-error" role="alert"></p>
     <p class="connection-note hidden" role="status"></p>
-    <button id="overlay-cancel-btn" class="urgent" autofocus>Tôi ổn · Hủy SOS</button>
+    <button id="overlay-cancel-btn" class="urgent" autofocus>I'm OK · Cancel SOS</button>
   </dialog>
   <script src="/static/app.js"></script>
 </body>
