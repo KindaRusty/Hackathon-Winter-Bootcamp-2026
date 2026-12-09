@@ -121,7 +121,16 @@ function Set-Forwards {
 function Stop-App {
     Write-Host '[stop]' -ForegroundColor Cyan
     Write-Host "  > adb shell arduino-app-cli app stop $RemoteApp" -ForegroundColor DarkGray
-    if (-not $DryRun) { & adb shell arduino-app-cli app stop $RemoteApp 2>&1 | Out-Host }  # ok if not running
+    if (-not $DryRun) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & adb shell arduino-app-cli app stop $RemoteApp 2>&1 | ForEach-Object { "$_" } | Out-Host
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        $global:LASTEXITCODE = 0
+    }
 }
 
 function Start-App {
