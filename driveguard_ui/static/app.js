@@ -450,6 +450,7 @@
     const s = String(src || "none").toLowerCase();
     if (s === "phone") return "PHONE (WI-FI)";
     if (s === "laptop") return "LAPTOP (USB)";
+    if (s === "laptop-browser") return "Laptop browser";
     if (s === "usb") return "USB CAM";
     return "STANDBY";
   }
@@ -490,6 +491,7 @@
 
     setText("sidebar-alarm", snap.alarm_active ? "RINGING" : "STANDBY");
     setText("sidebar-source", sourceText);
+    setText("camera-preview-source", sourceText);
     setText("diag-source", sourceText);
 
     const imuConnected = Boolean(imu.connected);
@@ -663,8 +665,7 @@
   // --- Phone Browser Camera Streaming (/phone -> POST /api/frame) ---
   let phoneStream = null;
   let phoneStreaming = false;
-  let phoneCanvas = null;
-  let phoneCtx = null;
+  let phoneUpload = null;
 
   function updatePhoneCameraHint(httpsPort) {
     const hint = document.getElementById("phone-cam-hint");
@@ -691,6 +692,7 @@
 
   function stopPhoneCamera() {
     phoneStreaming = false;
+    phoneUpload?.abort();
     if (phoneStream) {
       phoneStream.getTracks().forEach(function (track) {
         track.stop();
@@ -714,39 +716,33 @@
     }
   }
 
-  async function pumpPhoneFrames() {
-    const video = document.getElementById("phone-video");
-    const status = document.getElementById("phone-cam-status");
-    if (!phoneCanvas) {
-      phoneCanvas = document.createElement("canvas");
-      phoneCanvas.width = 640;
-      phoneCanvas.height = 480;
-      phoneCtx = phoneCanvas.getContext("2d");
-    }
+  async function pumpBrowserFrames(video, source, signal, onStatus) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext("2d");
     let sent = 0;
-    while (phoneStreaming && video) {
+    while (!signal.aborted) {
       const started = performance.now();
-      if (video.readyState >= 2 && video.videoWidth > 0 && phoneCtx) {
-        phoneCtx.drawImage(video, 0, 0, 640, 480);
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        context.drawImage(video, 0, 0, 640, 480);
         const blob = await new Promise(function (resolve) {
-          phoneCanvas.toBlob(resolve, "image/jpeg", 0.72);
+          canvas.toBlob(resolve, "image/jpeg", 0.72);
         });
-        if (blob && phoneStreaming) {
+        if (blob && !signal.aborted) {
           try {
             const res = await fetch("/api/frame", {
               method: "POST",
               headers: {
                 "Content-Type": "image/jpeg",
-                "X-Camera-Source": "phone",
+                "X-Camera-Source": source,
               },
               body: blob,
+              signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
             });
-            if (res.ok) {
-              sent += 1;
-              if (status) status.textContent = "LIVE · " + sent + "f";
-            }
+            if (!signal.aborted) onStatus(res.ok ? ++sent : null);
           } catch (_err) {
-            if (status) status.textContent = "RETRYING";
+            if (!signal.aborted) onStatus(null);
           }
         }
       }
@@ -805,7 +801,10 @@
         status.className = "pill mode-CAR";
       }
       if (hint) hint.classList.add("hidden");
-      pumpPhoneFrames();
+      phoneUpload = new AbortController();
+      pumpBrowserFrames(video, "phone", phoneUpload.signal, function (sent) {
+        if (status) status.textContent = sent === null ? "RETRYING" : "LIVE · " + sent + "f";
+      });
     } catch (err) {
       stopPhoneCamera();
       if (hint) {
@@ -1019,9 +1018,176 @@
     }
   }
 
+  function bindCameraPreview() {
+    const preview = document.getElementById("camera-preview");
+    const check = document.getElementById("camera-check-btn");
+    if (!preview || !check) return;
+    const panel = document.getElementById("camera-check-panel");
+    const select = document.getElementById("camera-device");
+    const video = document.getElementById("camera-local-video");
+    const use = document.getElementById("camera-use-btn");
+    const stop = document.getElementById("camera-stop-btn");
+    const image = document.getElementById("camera-preview-image");
+    const status = document.getElementById("camera-preview-status");
+    let stream = null;
+    let upload = null;
+    let uploadFailed = false;
+    let requestId = 0;
+    let checking = false;
+    let frameUrl = null;
+    let busy = false;
+
+    function setStatus(message) {
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function showBoardImage(blob) {
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = blob ? URL.createObjectURL(blob) : null;
+      if (frameUrl) image.src = frameUrl;
+      else image.removeAttribute("src");
+      image.classList.toggle("hidden", !frameUrl);
+    }
+
+    function canShowBoard(request) {
+      return request === requestId && preview.open && !checking;
+    }
+
+    function usesSelectedCamera() {
+      return !upload || latestSnap?.camera_source === "laptop-browser";
+    }
+
+    async function refreshPreview() {
+      const request = requestId;
+      if (!canShowBoard(request) || busy) return;
+      busy = true;
+      let blob = null;
+      try {
+        if (usesSelectedCamera()) {
+          const response = await fetch("/api/camera/preview.jpg", { signal: AbortSignal.timeout(2000) });
+          if (response.ok) blob = await response.blob();
+        }
+      } catch (_err) {
+        // A missed frame is handled by the same waiting state as an idle source.
+      } finally {
+        if (canShowBoard(request)) {
+          showBoardImage(usesSelectedCamera() ? blob : null);
+          if (frameUrl) {
+            setStatus(latestSnap?.vision?.low_light
+              ? "Frames received, but too dark to check eyes. Check the privacy shutter or select another camera."
+              : "Showing the feed received by the UNO Q");
+          } else {
+            setStatus(uploadFailed ? "Frames could not reach the UNO Q. Retrying…" : "Waiting for frames");
+          }
+        }
+        setTimeout(function () {
+          busy = false;
+          refreshPreview();
+        }, 125);
+      }
+    }
+
+    function releaseCamera() {
+      requestId += 1;
+      upload?.abort();
+      upload = null;
+      uploadFailed = false;
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+      video.srcObject = null;
+      video.classList.add("hidden");
+      select.disabled = true;
+      use.disabled = true;
+    }
+
+    async function openCamera(deviceId) {
+      releaseCamera();
+      checking = true;
+      showBoardImage(null);
+      const request = requestId;
+      panel.classList.remove("hidden");
+      check.setAttribute("aria-expanded", "true");
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus("Camera unavailable here. Open the dashboard on localhost or HTTPS.");
+        return;
+      }
+      setStatus("Waiting for camera permission");
+      try {
+        const next = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            width: { ideal: 640 }, height: { ideal: 480 },
+            ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          },
+        });
+        if (request !== requestId) {
+          next.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = next;
+        const track = stream.getVideoTracks()[0];
+        track.addEventListener("ended", function () {
+          if (request !== requestId) return;
+          releaseCamera();
+          setStatus("Camera unavailable. Check the connection or choose another device.");
+        });
+        video.srcObject = stream;
+        video.classList.remove("hidden");
+        video.play().catch(function () {});
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (request !== requestId) return;
+        const cameras = devices.filter((device) => device.kind === "videoinput");
+        select.replaceChildren(...cameras.map((device, index) =>
+          new Option(device.label || "Camera " + (index + 1), device.deviceId)));
+        select.value = track.getSettings().deviceId || deviceId || cameras[0]?.deviceId || "";
+        select.disabled = cameras.length === 0;
+        use.disabled = false;
+        setStatus("Local preview. Select Use this camera to send it to the UNO Q.");
+      } catch (error) {
+        if (request !== requestId) return;
+        releaseCamera();
+        select.disabled = select.options.length === 0;
+        setStatus(error.name === "NotAllowedError" || error.name === "SecurityError"
+          ? "Permission denied. Allow camera access in your browser and try again."
+          : "Camera unavailable. Close other apps using it, check the privacy shutter, or select another camera.");
+      }
+    }
+
+    check.addEventListener("click", function () { return openCamera(select.value); });
+    select.addEventListener("change", function () { return openCamera(select.value); });
+    use.addEventListener("click", function () {
+      if (!stream || upload) return;
+      upload = new AbortController();
+      checking = false;
+      video.classList.add("hidden");
+      use.disabled = true;
+      setStatus("Waiting for frames from the selected camera");
+      stop.focus();
+      refreshPreview();
+      pumpBrowserFrames(video, "laptop-browser", upload.signal, function (sent) {
+        uploadFailed = sent === null;
+      });
+    });
+    stop.addEventListener("click", function () {
+      releaseCamera();
+      checking = false;
+      panel.classList.add("hidden");
+      check.setAttribute("aria-expanded", "false");
+      check.focus();
+      setStatus("Browser camera stopped");
+      refreshPreview();
+    });
+    window.addEventListener("pagehide", releaseCamera);
+    preview.addEventListener("toggle", function () {
+      if (preview.open) refreshPreview();
+      else showBoardImage(null);
+    });
+  }
+
   initLedMatrix();
   syncScopeButtons();
   bindEvents();
+  bindCameraPreview();
   fetch("/api/state", { cache: "no-store" })
     .then(function (res) {
       return res.ok ? res.json() : null;

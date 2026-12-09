@@ -134,6 +134,29 @@
               </div>
             </article>
 
+            <details id="camera-preview" class="card camera-preview">
+              <summary>Camera Preview</summary>
+              <div class="toolbar camera-preview-tools">
+                <span>Active source: <strong id="camera-preview-source">Standby</strong></span>
+                <button id="camera-check-btn" class="btn" type="button" aria-controls="camera-check-panel"
+                        aria-expanded="false">Check / Change Camera</button>
+              </div>
+              <div id="camera-check-panel" class="hidden">
+                <label for="camera-device">Browser camera</label>
+                <select id="camera-device" class="btn" disabled></select>
+                <div class="toolbar camera-preview-tools">
+                  <button id="camera-use-btn" class="btn btn-primary" type="button" disabled>Use this camera</button>
+                  <button id="camera-stop-btn" class="btn" type="button">Stop browser camera</button>
+                </div>
+              </div>
+              <p id="camera-preview-status" role="status">Waiting for frames</p>
+              <div class="camera-preview-view">
+                <img id="camera-preview-image" class="hidden" alt="Live camera input to DriveGuard Q">
+                <video id="camera-local-video" class="hidden" aria-label="Local camera check"
+                       playsinline muted autoplay></video>
+              </div>
+            </details>
+
             <section id="telemetry-section" class="sensor-grid">
               <article class="card">
                 <div class="card-header">

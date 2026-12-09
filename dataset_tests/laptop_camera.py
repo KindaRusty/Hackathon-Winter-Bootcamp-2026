@@ -62,7 +62,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1", help="board IP; default: USB with adb forward")
     parser.add_argument("--port", type=int, default=8070)
-    parser.add_argument("--source", default="0", help="webcam number or video file")
+    parser.add_argument("--source", default="0",
+                        help="webcam number or video file (default: 0; try 1 with multiple cameras, including virtual ones)")
     parser.add_argument("--fps", type=float, default=15)
     args = parser.parse_args()
     if not 0 < args.fps <= 60:

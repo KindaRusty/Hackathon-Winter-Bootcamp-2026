@@ -76,6 +76,7 @@ class DriveGuardServer:
         https_port: int | None = None,
         cert_dir: Path | str | None = None,
         on_frame: Callable[[bytes, str], None] | None = None,
+        get_preview: Callable[[], bytes | None] | None = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -86,6 +87,7 @@ class DriveGuardServer:
         self.https_port = https_port
         self.cert_dir = cert_dir
         self.on_frame = on_frame
+        self.get_preview = get_preview
 
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
@@ -916,6 +918,22 @@ class DriveGuardServer:
                     return
                 if path == "/api/state":
                     self._send_json(HTTPStatus.OK, parent.get_snapshot())
+                    return
+                if path == "/api/camera/preview.jpg":
+                    if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Open the dashboard to view the camera"})
+                        return
+                    jpeg = parent.get_preview() if parent.get_preview else None
+                    if jpeg is None:
+                        self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Waiting for camera frames"})
+                        return
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(jpeg)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                    self.end_headers()
+                    self.wfile.write(jpeg)
                     return
                 if path == "/api/events":
                     self._handle_sse()
