@@ -327,6 +327,27 @@ class DriveGuardUITests(unittest.TestCase):
         self.assertEqual(mux.active_source, "laptop")
         self.assertEqual(int(f3[0, 0, 0]), 10)
 
+    def test_11_imu_events_and_full_fusion_ui(self) -> None:
+        status, html = self._get("/")
+        self.assertEqual(status, 200)
+        self.assertIn("view-full", html)
+        self.assertIn('id="imu-card"', html)
+
+        _, snap = self._post_json("/api/mock/scenario", {"scenario": "ninja_drowsy"})
+        self.assertTrue(any(ev["event"] == "IMU_DROWSY_NOD" for ev in snap["camera_events"]))
+
+        _, snap = self._post_json("/api/mock/scenario", {"scenario": "pothole_rejected"})
+        self.assertTrue(any(ev["event"] == "POTHOLE_REJECTED" for ev in snap["camera_events"]))
+
+        _, snap = self._post_json(
+            "/api/mock/scenario",
+            {"scenario": "crash_countdown", "tick_interval": 0.05},
+        )
+        self.assertTrue(any(ev["event"] == "CRASH_COUNTDOWN" for ev in snap["camera_events"]))
+
+        _, snap = self._post_json("/api/mock/scenario", {"scenario": "cancel"})
+        self.assertTrue(any(ev["event"] == "SOS_CANCELLED" for ev in snap["camera_events"]))
+
 
 if __name__ == "__main__":
     unittest.main()

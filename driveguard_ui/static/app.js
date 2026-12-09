@@ -88,7 +88,7 @@
   let flashPhase = false;
   let latestState = "ALERT";
   let latestSnap = null;
-  let fullSystemView = false;
+  let fullSystemView = true;
 
   function ensureAudioContext() {
     if (!audioCtx) {
@@ -329,7 +329,7 @@
         time_local: ev.time_local,
         title: ev.event || "CAMERA",
         detail: ev.detail || "",
-        badgeClass: sev === "ok" ? "ok" : sev === "muted" ? "muted" : "warn",
+        badgeClass: sev === "ok" ? "ok" : sev === "muted" ? "muted" : sev === "danger" ? "danger" : "warn",
         badgeText: (ev.label || "vision").toUpperCase(),
         metric: Math.round(Number(ev.confidence || 0) * 100) + "%",
       });
@@ -428,10 +428,13 @@
     const sideBtn = document.getElementById("sidebar-full-btn");
     if (btn) {
       btn.textContent = fullSystemView
-        ? "Back to Camera-Only View"
-        : "Show Phase 2 (IMU & SOS)";
+        ? "Switch to Camera-Only View"
+        : "Show Full Fusion (IMU & SOS)";
     }
     if (sideBtn) {
+      sideBtn.textContent = fullSystemView
+        ? "Camera-Only View"
+        : "Full Fusion (IMU & SOS)";
       sideBtn.classList.toggle("active", fullSystemView);
     }
     setText("sidebar-scope", fullSystemView ? "FULL FUSION" : "CAMERA-ONLY");
@@ -488,6 +491,14 @@
     setText("sidebar-alarm", snap.alarm_active ? "RINGING" : "STANDBY");
     setText("sidebar-source", sourceText);
     setText("diag-source", sourceText);
+
+    const imuConnected = Boolean(imu.connected);
+    const imuHz = Number(imu.sample_hz || 0);
+    const imuLiveG = Number(imu.g_live ?? 1.0).toFixed(2);
+    const imuGyro = Math.round(Number(imu.gyro_dps || 0));
+    const imuTilt = Number(imu.tilt_deg || 0).toFixed(1);
+    const imuLinkText = imuConnected ? "LIVE " + imuHz + "Hz" : "STANDBY";
+    setText("sidebar-imu", imuLinkText);
 
     const tgPill = document.getElementById("tg-status-pill");
     if (tgPill) {
@@ -566,11 +577,34 @@
         attnBar.style.width = attnGood ? "100%" : "45%";
       }
 
+      const imuLinkEl = document.getElementById("imu-link");
+      if (imuLinkEl) {
+        imuLinkEl.textContent = imuLinkText;
+        imuLinkEl.className = imuConnected ? "pill mode-CAR" : "pill";
+      }
       setText("imu-label", imu.label || "unknown");
       setText("imu-conf", iConf + "%");
       setText("imu-gpeak", gPeak + " G");
-      setText("imu-still", imu.post_impact_still ? "STILL / TILTED" : "MOVING");
-      setText("imu-stage", imu.post_impact_still ? "STAGE 2 LOCKED" : "ARMED");
+      setText("imu-live", imuLiveG + " G · " + imuGyro + "°/s");
+      setText("imu-tilt", imuTilt + "°");
+      setText(
+        "imu-still",
+        imu.post_impact_still
+          ? "STILL / TILTED"
+          : imu.verifying_crash
+          ? "VERIFYING"
+          : imu.label === "idle_parked"
+          ? "PARKED"
+          : "MOVING"
+      );
+      setText(
+        "imu-stage",
+        imu.post_impact_still
+          ? "STAGE 2 LOCKED"
+          : imu.verifying_crash
+          ? "VERIFYING STILLNESS"
+          : "ARMED"
+      );
       const iBar = document.getElementById("imu-bar");
       if (iBar) iBar.style.width = Math.max(0, Math.min(100, iConf)) + "%";
 
@@ -601,6 +635,12 @@
       );
       setText("phone-note", snap.status_note || "");
       setText("phone-vision", vision.label || "alert");
+      setText(
+        "phone-imu",
+        imuConnected
+          ? (imu.label || "normal_ride") + " (" + imuLiveG + "G)"
+          : imu.label || "standby"
+      );
       setText("phone-source", sourceText);
       updatePhoneCameraHint(snap.https_port);
 

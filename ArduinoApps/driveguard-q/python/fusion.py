@@ -51,37 +51,46 @@ class FusionConfig:
     nod_window_s: float = 1.2
     nod_hold_s: float = 3.0
     # 2-stage crash
-    impact_g: float = 2.5             # stage 1: |a| spike threshold (g)
+    impact_g: float = 2.8             # stage 1: |a| spike threshold (g)
+    severe_impact_g: float = 6.5      # extreme frontal collision confirms even if upright
     crash_label_min_conf: float = 0.80
     settle_s: float = 0.3             # ignore ringing right after impact
     still_required_s: float = 2.0     # stage 2: continuous stillness needed
     verify_timeout_s: float = 4.0     # give up (pothole) after settle + this
     still_accel_tol_g: float = 0.15   # | |a| - 1g | below this = still
     still_gyro_dps: float = 25.0
-    require_tilt: bool = False        # also demand orientation change?
+    require_tilt: bool = True         # require post-impact tilt so pothole + stop != SOS
     tilt_deg: float = 45.0
+    upright_stop_reject_s: float = 1.5
+    post_reject_cooldown_s: float = 2.0
     countdown_s: int = 10
 
     @classmethod
     def from_env(cls) -> "FusionConfig":
         cfg = cls()
         cfg.impact_g = _env_float("DRIVEGUARD_IMPACT_G", cfg.impact_g)
+        cfg.severe_impact_g = _env_float("DRIVEGUARD_SEVERE_IMPACT_G", cfg.severe_impact_g)
         cfg.still_required_s = _env_float("DRIVEGUARD_STILL_S", cfg.still_required_s)
+        cfg.upright_stop_reject_s = _env_float("DRIVEGUARD_UPRIGHT_STOP_S", cfg.upright_stop_reject_s)
+        cfg.tilt_deg = _env_float("DRIVEGUARD_TILT_DEG", cfg.tilt_deg)
         cfg.drowsy_enter_s = _env_float("DRIVEGUARD_DROWSY_S", cfg.drowsy_enter_s)
         cfg.countdown_s = int(_env_float("DRIVEGUARD_COUNTDOWN_S", cfg.countdown_s))
-        cfg.require_tilt = os.environ.get("DRIVEGUARD_REQUIRE_TILT", "0") == "1"
+        cfg.require_tilt = os.environ.get("DRIVEGUARD_REQUIRE_TILT", "1") == "1"
         return cfg
 
 
 class CrashDetector:
-    """Stage 1: high-G spike (raw |a| or model label). Stage 2: sustained post-impact stillness.
+    """Stage 1: high-G spike (raw |a| or model label). Stage 2: sustained post-impact tilt + stillness.
 
-    A pothole spikes and keeps moving -> rejected. A crash spikes and stays down -> confirmed.
+    A pothole spikes and either keeps moving or stops upright -> rejected.
+    A real crash spikes, tips over (or has >= severe_impact_g), and stays down -> confirmed.
     """
 
     def __init__(self, cfg: FusionConfig) -> None:
         self.cfg = cfg
         self._gravity: tuple[float, float, float] | None = None
+        self._gravity_hist: deque[tuple[float, tuple[float, float, float]]] = deque()
+        self._cooldown_until: float = -1e9
         self.reset()
 
     def reset(self) -> None:
@@ -89,6 +98,7 @@ class CrashDetector:
         self.impact_ts: float | None = None
         self.g_peak = 0.0
         self.still_since: float | None = None
+        self.upright_still_since: float | None = None
         self.pre_gravity: tuple[float, float, float] | None = None
         self.tilt_deg = 0.0
 
@@ -99,6 +109,8 @@ class CrashDetector:
     def trigger(self, ts: float, g_peak: float) -> None:
         """Stage 1 from the Edge Impulse `crash_impact` label."""
         if self.phase == "IDLE":
+            if ts < self._cooldown_until:
+                return
             self._start(ts, g_peak)
         else:
             self.g_peak = max(self.g_peak, g_peak)
@@ -108,18 +120,32 @@ class CrashDetector:
         self.impact_ts = ts
         self.g_peak = g_peak
         self.still_since = None
-        self.pre_gravity = self._gravity
+        self.upright_still_since = None
+        pre = None
+        for sample_ts, vec in self._gravity_hist:
+            if ts - 1.2 <= sample_ts <= ts - 0.35:
+                pre = vec
+                break
+        self.pre_gravity = pre or self._gravity
 
-    def _tilt_from_baseline(self, ax: float, ay: float, az: float) -> float:
-        if self.pre_gravity is None:
+    def _tilt_from(self, baseline: tuple[float, float, float] | None,
+                   ax: float, ay: float, az: float) -> float:
+        if baseline is None:
             return 0.0
-        bx, by, bz = self.pre_gravity
+        bx, by, bz = baseline
         nb = math.sqrt(bx * bx + by * by + bz * bz)
         na = math.sqrt(ax * ax + ay * ay + az * az)
         if nb < 1e-6 or na < 1e-6:
             return 0.0
         cos = max(-1.0, min(1.0, (ax * bx + ay * by + az * bz) / (na * nb)))
         return math.degrees(math.acos(cos))
+
+    def _tilt_from_baseline(self, ax: float, ay: float, az: float) -> float:
+        return self._tilt_from(self.pre_gravity, ax, ay, az)
+
+    def current_tilt_deg(self, ax: float, ay: float, az: float) -> float:
+        """Angle (degrees) between current gravity vector and pre-impact/calm baseline."""
+        return self._tilt_from(self.pre_gravity or self._gravity, ax, ay, az)
 
     def update(self, ts: float, ax: float, ay: float, az: float,
                gx: float, gy: float, gz: float) -> dict[str, Any] | None:
@@ -129,7 +155,7 @@ class CrashDetector:
         gyro = math.sqrt(gx * gx + gy * gy + gz * gz)
 
         if self.phase == "IDLE":
-            if mag >= cfg.impact_g:
+            if mag >= cfg.impact_g and ts >= self._cooldown_until:
                 self._start(ts, mag)
                 return None
             if abs(mag - 1.0) < 0.3:  # track gravity direction only while calm
@@ -139,6 +165,9 @@ class CrashDetector:
                     a = 0.05
                     gx0, gy0, gz0 = self._gravity
                     self._gravity = (gx0 + a * (ax - gx0), gy0 + a * (ay - gy0), gz0 + a * (az - gz0))
+                self._gravity_hist.append((ts, (ax, ay, az)))
+                while self._gravity_hist and ts - self._gravity_hist[0][0] > 1.2:
+                    self._gravity_hist.popleft()
             return None
 
         assert self.impact_ts is not None
@@ -147,28 +176,49 @@ class CrashDetector:
         if elapsed < cfg.settle_s:
             return None
 
+        cur_tilt = self._tilt_from_baseline(ax, ay, az)
         still = abs(mag - 1.0) <= cfg.still_accel_tol_g and gyro <= cfg.still_gyro_dps
-        if still:
+        tilted = (
+            (not cfg.require_tilt)
+            or (self.g_peak >= cfg.severe_impact_g)
+            or (self.pre_gravity is None)
+            or (cur_tilt >= cfg.tilt_deg)
+        )
+        if still and tilted:
+            self.upright_still_since = None
             if self.still_since is None:
                 self.still_since = ts
             if ts - self.still_since >= cfg.still_required_s:
-                self.tilt_deg = self._tilt_from_baseline(ax, ay, az)
-                if not cfg.require_tilt or self.tilt_deg >= cfg.tilt_deg:
-                    verdict = self._verdict("confirmed", ts)
-                    self.reset()
-                    return verdict
+                self.tilt_deg = cur_tilt
+                verdict = self._verdict("confirmed", ts, reason="impact_tilt_still")
+                self.reset()
+                return verdict
+        elif still and not tilted:
+            self.still_since = None
+            if self.upright_still_since is None:
+                self.upright_still_since = ts
+            if ts - self.upright_still_since >= cfg.upright_stop_reject_s:
+                self.tilt_deg = cur_tilt
+                self._cooldown_until = ts + cfg.post_reject_cooldown_s
+                verdict = self._verdict("rejected", ts, reason="upright_stop")
+                self.reset()
+                return verdict
         else:
             self.still_since = None
+            self.upright_still_since = None
 
         if elapsed >= cfg.settle_s + cfg.verify_timeout_s:
-            verdict = self._verdict("rejected", ts)
+            self.tilt_deg = cur_tilt
+            self._cooldown_until = ts + cfg.post_reject_cooldown_s
+            verdict = self._verdict("rejected", ts, reason="kept_moving")
             self.reset()
             return verdict
         return None
 
-    def _verdict(self, result: str, ts: float) -> dict[str, Any]:
+    def _verdict(self, result: str, ts: float, reason: str = "") -> dict[str, Any]:
         return {
             "result": result,
+            "reason": reason,
             "g_peak": round(self.g_peak, 2),
             "tilt_deg": round(self.tilt_deg, 1),
             "impact_ts": self.impact_ts,
@@ -197,8 +247,20 @@ class FusionEngine:
         self._v_candidate: str | None = None
         self._v_candidate_count = 0
 
-        self.imu: dict[str, Any] = {"label": "normal_ride", "confidence": 0.0,
-                                    "g_peak": 1.0, "post_impact_still": False}
+        self.imu: dict[str, Any] = {
+            "label": "normal_ride",
+            "confidence": 0.0,
+            "g_peak": 1.0,
+            "post_impact_still": False,
+            "connected": False,
+            "sample_hz": 0,
+            "g_live": 1.0,
+            "gyro_dps": 0.0,
+            "tilt_deg": 0.0,
+            "verifying_crash": False,
+        }
+        self.imu_sample_ts: float | None = None
+        self._imu_sample_times: deque[float] = deque()
         self._nod_hits: deque[float] = deque()
         self._recent_mag: deque[tuple[float, float]] = deque()
         self._drowsy_until = 0.0
@@ -247,7 +309,7 @@ class FusionEngine:
             self.imu.update({"label": label, "confidence": round(conf, 3)})
             if label == "drowsy_nod" and conf >= self.cfg.nod_min_conf:
                 self._nod_hits.append(now)
-            elif label == "crash_impact" and conf >= self.cfg.crash_label_min_conf and not self.latched:
+            elif label == "crash_impact" and conf >= self.cfg.crash_label_min_conf and not self.latched and self.state != "PARKED":
                 self.crash.trigger(now, g_peak)
             elif label == "helmet_tap" and conf >= self.cfg.nod_min_conf:
                 self._events.append(("helmet_tap", {"confidence": conf}))
@@ -257,14 +319,32 @@ class FusionEngine:
         now = self.clock() if ts is None else ts
         with self.lock:
             mag = math.sqrt(ax * ax + ay * ay + az * az)
+            gyro = math.sqrt(gx * gx + gy * gy + gz * gz)
+            self.imu_sample_ts = now
+            self._imu_sample_times.append(now)
+            while self._imu_sample_times and now - self._imu_sample_times[0] > 1.0:
+                self._imu_sample_times.popleft()
+
             self._recent_mag.append((now, mag))
             while self._recent_mag and now - self._recent_mag[0][0] > 1.0:
                 self._recent_mag.popleft()
-            self.imu["g_peak"] = round(max(m for _, m in self._recent_mag), 2)
+            self.imu.update({
+                "connected": True,
+                "sample_hz": len(self._imu_sample_times),
+                "g_live": round(mag, 2),
+                "gyro_dps": round(gyro, 1),
+                "tilt_deg": round(self.crash.current_tilt_deg(ax, ay, az), 1),
+                "g_peak": round(max(m for _, m in self._recent_mag), 2),
+            })
 
             if self.latched:
                 return
+            if self.state == "PARKED":
+                self.imu["verifying_crash"] = False
+                self.imu["post_impact_still"] = False
+                return
             verdict = self.crash.update(now, ax, ay, az, gx, gy, gz)
+            self.imu["verifying_crash"] = bool(self.crash.verifying)
             self.imu["post_impact_still"] = bool(self.crash.verifying and self.crash.still_since is not None)
             if verdict is None:
                 return
@@ -272,7 +352,7 @@ class FusionEngine:
                 self.latched = True
                 self.state = "CRASH_COUNTDOWN"
                 self.imu.update({"label": "crash_impact", "g_peak": verdict["g_peak"],
-                                 "post_impact_still": True})
+                                 "post_impact_still": True, "verifying_crash": False})
                 self._events.append(("crash", verdict))
             else:
                 self._events.append(("pothole", verdict))
@@ -292,6 +372,7 @@ class FusionEngine:
             self._nod_hits.clear()
             self._drowsy_until = 0.0
             self.imu["post_impact_still"] = False
+            self.imu["verifying_crash"] = False
             self.state = "ALERT" if self.mode == "CAR" else "NINJA_IMU"
 
     def pop_events(self) -> list[tuple[str, dict[str, Any]]]:
@@ -307,6 +388,12 @@ class FusionEngine:
         cfg = self.cfg
         now = self.clock()
         with self.lock:
+            imu_connected = self.imu_sample_ts is not None and (now - self.imu_sample_ts) <= 2.0
+            self.imu["connected"] = imu_connected
+            if not imu_connected:
+                self.imu["sample_hz"] = 0
+                self.imu["verifying_crash"] = False
+
             if self.latched:
                 return self.snapshot()
 
@@ -341,6 +428,8 @@ class FusionEngine:
                 self._nod_hits.clear()
                 if self._held("drowsy", cfg.drowsy_enter_s, now, fresh):
                     self._drowsy_until = now + cfg.drowsy_hold_s
+            elif now < self._drowsy_until:
+                self._nod_hits.clear()
             elif len(self._nod_hits) >= cfg.nod_hits:
                 self._drowsy_until = now + cfg.nod_hold_s
                 self._nod_hits.clear()

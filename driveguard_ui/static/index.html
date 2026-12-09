@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q — Camera Safety Monitor</title>
+  <title>DriveGuard Q — Live Safety Monitor</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body class="view-camera state-ALERT" data-page="dashboard">
+<body class="view-full state-ALERT" data-page="dashboard">
   <div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-top">
@@ -14,21 +14,21 @@
           <span class="brand-dot" aria-hidden="true"></span>
           <div>
             <div class="brand-name">DriveGuard Q</div>
-            <div class="brand-sub">Camera Safety Edition</div>
+            <div class="brand-sub">Vision + Modulino IMU</div>
           </div>
         </div>
 
         <nav class="nav-group" aria-label="Primary Navigation">
           <div class="nav-label">Monitor</div>
           <button class="nav-item active" data-nav="overview" type="button">Live Overview</button>
-          <button class="nav-item" data-nav="telemetry" type="button">Camera Telemetry</button>
+          <button class="nav-item" data-nav="telemetry" type="button">Vision &amp; IMU</button>
           <button class="nav-item" data-nav="activity" type="button">Safety Activity</button>
         </nav>
 
         <div class="nav-group">
           <div class="nav-label">Workflows</div>
           <button class="nav-item" data-nav="simulator" type="button">Demo Controls</button>
-          <button id="sidebar-full-btn" class="nav-item" type="button">Phase 2: IMU &amp; SOS</button>
+          <button id="sidebar-full-btn" class="nav-item active" type="button">Camera-Only View</button>
           <a class="nav-item" href="/phone">Phone Cancel UI &rsaquo;</a>
         </div>
       </div>
@@ -43,8 +43,12 @@
           <span id="sidebar-source" class="sidebar-footer-val">NONE</span>
         </div>
         <div class="sidebar-footer-row">
+          <span>Modulino IMU</span>
+          <span id="sidebar-imu" class="sidebar-footer-val">STANDBY</span>
+        </div>
+        <div class="sidebar-footer-row">
           <span>Focus</span>
-          <span id="sidebar-scope" class="sidebar-footer-val">CAMERA-ONLY</span>
+          <span id="sidebar-scope" class="sidebar-footer-val">FULL FUSION</span>
         </div>
         <div class="sidebar-footer-row">
           <span>Audio Alarm</span>
@@ -56,12 +60,12 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <span class="chip-pill">UNO Q &middot; Edge ONNX Vision</span>
+          <span class="chip-pill">UNO Q &middot; Vision + Modulino IMU</span>
         </div>
         <div class="toolbar">
           <span id="mode-pill" class="pill mode-CAR">
             <span class="pill-dot"></span>
-            <span id="mode-text">CAMERA ACTIVE</span>
+            <span id="mode-text">CAR MODE</span>
           </span>
           <span id="conn-pill" class="pill">CONNECTING</span>
           <button id="toggle-sim-btn" class="btn" type="button">Demo Controls</button>
@@ -70,10 +74,10 @@
 
       <main class="content-wrap">
         <section class="page-header">
-          <h1 class="page-title">Live Camera Safety Monitor</h1>
+          <h1 class="page-title">Live Safety Monitor</h1>
           <div class="tab-bar" role="tablist">
             <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
-            <button class="tab-btn" data-tab="telemetry" type="button">Camera Models</button>
+            <button class="tab-btn" data-tab="telemetry" type="button">Vision &amp; IMU</button>
             <button class="tab-btn" data-tab="activity" type="button">Event Log</button>
             <button class="tab-btn" data-tab="simulator" type="button">Demo Controls</button>
           </div>
@@ -169,8 +173,11 @@
 
               <article id="imu-card" class="card imu-only" style="grid-column: 1 / -1;">
                 <div class="card-header">
-                  <span class="card-kicker">Phase 2 — Modulino 6-Axis IMU (driveguard-imu)</span>
-                  <span id="imu-still" class="pill">MOVING</span>
+                  <span class="card-kicker">Modulino 6-Axis IMU (driveguard-imu)</span>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <span id="imu-link" class="pill">STANDBY</span>
+                    <span id="imu-still" class="pill">MOVING</span>
+                  </div>
                 </div>
                 <div class="metric-row">
                   <span id="imu-label" class="metric-main">normal_ride</span>
@@ -182,6 +189,8 @@
                 <div class="kv-list">
                   <div class="kv-item"><span>Peak Impact</span><span id="imu-gpeak" class="tabular">1.02 G</span></div>
                   <div class="kv-item"><span>2-Stage Filter</span><span id="imu-stage">ARMED</span></div>
+                  <div class="kv-item"><span>Live Accel / Gyro</span><span id="imu-live" class="tabular">1.00 G &middot; 0&deg;/s</span></div>
+                  <div class="kv-item"><span>Head Tilt</span><span id="imu-tilt" class="tabular">0.0&deg;</span></div>
                 </div>
               </article>
             </section>

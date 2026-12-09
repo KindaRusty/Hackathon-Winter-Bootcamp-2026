@@ -17,6 +17,8 @@
 // ---------------------------------------------------------------- config
 static const uint32_t SAMPLE_PERIOD_MS = 20;   // 50 Hz IMU stream
 static const uint32_t RENDER_PERIOD_MS = 50;   // 20 fps matrix refresh
+static const uint32_t IMU_RETRY_MS = 1000;     // non-blocking Qwiic reconnect cadence
+static const uint8_t IMU_MAX_FAILS = 25;       // 500 ms consecutive read failures -> reconnect
 static const int ROWS = 8;
 static const int COLS = 13;
 static const uint8_t ON = 7;                   // max brightness with 3 grayscale bits
@@ -33,6 +35,8 @@ bool g_imu_ok = false;
 
 uint32_t g_last_sample = 0;
 uint32_t g_last_render = 0;
+uint32_t g_last_imu_retry = 0;
+uint8_t g_imu_fail_count = 0;
 uint8_t frame[ROWS * COLS];
 
 // ---------------------------------------------------------------- 3x5 font
@@ -144,8 +148,8 @@ void setup() {
   matrix.draw(frame);
 
   Bridge.begin();
-  Bridge.provide("set_led_state", set_led_state);
-  Bridge.provide("set_countdown", set_countdown);
+  Bridge.provide_safe("set_led_state", set_led_state);
+  Bridge.provide_safe("set_countdown", set_countdown);
 
   Modulino.begin(Wire1);  // UNO Q Qwiic connector is on Wire1
   for (int attempt = 0; attempt < 10 && !g_imu_ok; attempt++) {
@@ -153,20 +157,33 @@ void setup() {
     if (!g_imu_ok) delay(200);
   }
 
-  g_last_sample = millis();
-  g_last_render = millis();
+  uint32_t now = millis();
+  g_last_sample = now;
+  g_last_render = now;
+  g_last_imu_retry = now;
 }
 
 void loop() {
   uint32_t now = millis();
 
+  if (!g_imu_ok && now - g_last_imu_retry >= IMU_RETRY_MS) {
+    g_last_imu_retry = now;
+    g_imu_ok = movement.begin();
+    g_imu_fail_count = 0;
+  }
+
   if (g_imu_ok && now - g_last_sample >= SAMPLE_PERIOD_MS) {
     // Keep a steady cadence; if we fell far behind, resync instead of bursting.
     g_last_sample = (now - g_last_sample > 5 * SAMPLE_PERIOD_MS) ? now : g_last_sample + SAMPLE_PERIOD_MS;
     if (movement.update()) {
+      g_imu_fail_count = 0;
       Bridge.notify("imu_sample",
                     movement.getX(), movement.getY(), movement.getZ(),
                     movement.getRoll(), movement.getPitch(), movement.getYaw());
+    } else if (++g_imu_fail_count >= IMU_MAX_FAILS) {
+      g_imu_ok = false;
+      g_imu_fail_count = 0;
+      g_last_imu_retry = now;
     }
   }
 

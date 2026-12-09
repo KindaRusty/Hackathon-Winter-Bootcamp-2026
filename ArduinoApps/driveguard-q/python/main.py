@@ -260,13 +260,14 @@ class DriveGuardApp:
         self.inbox_port = inbox_port
         self._inbox: socketserver.ThreadingTCPServer | None = None
         self._last_push = 0.0
-        self._last_key: tuple[str, str, bool, str] | None = None
+        self._last_key: tuple[str, str, bool, str, str, bool, bool] | None = None
         self._pothole_until = 0.0
         self._pothole_note = ""
         self.helmet_tap_cancel = os.environ.get("DRIVEGUARD_HELMET_TAP_CANCEL", "0") == "1"
         self.camera_only = os.environ.get("DRIVEGUARD_CAMERA_ONLY", "0") == "1"
         self._look_away_until = 0.0
         self._look_away_lock = threading.Lock()
+        self._imu_stream_logged = False
         self.vision: Any = None
 
     # ------------------------------------------------------------------ lifecycle
@@ -327,6 +328,9 @@ class DriveGuardApp:
     def handle_imu_sample(self, ax: float, ay: float, az: float,
                           gx: float, gy: float, gz: float) -> None:
         sample = (float(ax), float(ay), float(az), float(gx), float(gy), float(gz))
+        if not self._imu_stream_logged:
+            self._imu_stream_logged = True
+            log.info("Modulino IMU stream live (a=%.2f,%.2f,%.2f G | g=%.1f,%.1f,%.1f dps)", *sample)
         self.fusion.on_imu_sample(*sample)
         with self._window_lock:
             self.window.push(sample)
@@ -372,9 +376,13 @@ class DriveGuardApp:
                 self.ui.start_crash_countdown(seconds=self.cfg.countdown_s,
                                               g_peak=info["g_peak"], source="imu_2stage")
             elif kind == "pothole":
-                log.info("Impact %.2f G rejected (rider kept moving)", info["g_peak"])
+                if info.get("reason") == "upright_stop":
+                    note = f"Bump ({info['g_peak']:.2f} G) rejected — bike stayed upright ({info['tilt_deg']:.0f}°)"
+                else:
+                    note = f"Bump ({info['g_peak']:.2f} G) rejected — rider kept moving"
+                log.info(note)
                 self._pothole_until = time.monotonic() + POTHOLE_BANNER_S
-                self._pothole_note = f"Bump ({info['g_peak']:.2f} G) rejected — rider kept moving"
+                self._pothole_note = note
                 self._last_key = None
             elif kind == "helmet_tap" and self.helmet_tap_cancel:
                 if self.ui.state["state"] == "CRASH_COUNTDOWN":
@@ -390,12 +398,16 @@ class DriveGuardApp:
         with self._look_away_lock:
             looking_away = now < self._look_away_until and snap["state"] == "ALERT"
         cam_source = self.camera_mux.active_source
+        imu_snap = snap.get("imu", {})
+        imu_label = str(imu_snap.get("label", ""))
+        imu_verifying = bool(imu_snap.get("verifying_crash", False))
+        imu_connected = bool(imu_snap.get("connected", False))
 
-        key = (snap["state"], snap["mode"], looking_away, cam_source)
+        key = (snap["state"], snap["mode"], looking_away, cam_source, imu_label, imu_verifying, imu_connected)
         if key == self._last_key and now - self._last_push < PUSH_INTERVAL_S:
             return
         if key != self._last_key:
-            log.info("State -> %s (mode %s, look_away=%s, src=%s)", *key)
+            log.info("State -> %s (mode %s, look_away=%s, src=%s, imu=%s, verify=%s, imu_up=%s)", *key)
         payload = {**snap, "camera_source": cam_source, "vision": dict(snap["vision"])}
         payload["vision"]["looking_away"] = looking_away
         if now < self._pothole_until:

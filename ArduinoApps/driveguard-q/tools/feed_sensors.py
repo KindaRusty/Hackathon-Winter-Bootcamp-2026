@@ -32,8 +32,11 @@ def calm(t: float) -> list[float]:
 def nod(t: float) -> list[float]:
     s = calm(t)
     phase = t % 1.5
-    if phase < 0.4:  # forward head drop + recovery jerk
-        s[3] += 180 * math.sin(phase / 0.4 * 2 * math.pi)
+    if 0.2 <= phase < 0.75:  # ~30 deg forward head drop + recovery jerk
+        angle = 0.55 * math.sin((phase - 0.2) / 0.55 * math.pi)
+        s[0] += math.sin(angle)
+        s[2] = math.cos(angle) + (s[2] - 1.0)
+        s[3] += 140 * math.sin((phase - 0.2) / 0.55 * 2 * math.pi)
     return s
 
 
@@ -44,6 +47,14 @@ def bump_then_moving(t: float) -> list[float]:
     s[2] += 0.35 * math.sin(t * 25)
     s[3] += 40 * math.sin(t * 9)
     return s
+
+
+def bump_then_upright_stop(t: float) -> list[float]:
+    if t < 0.5:
+        return calm(t)
+    if t < 0.56:
+        return [0.4, 0.3, 3.6, 40, 30, 10]
+    return calm(t)
 
 
 def crash_then_still(t: float) -> list[float]:
@@ -59,6 +70,7 @@ SCENARIOS: dict[str, list[tuple[float, str | None, ImuFn]]] = {
     "car_drowsy": [(2.5, "alert", calm), (3.5, "drowsy", calm), (3.0, "alert", calm)],
     "ninja_nod": [(2.0, "ninja_lead", calm), (4.5, "ninja_lead", nod), (3.5, "ninja_lead", calm)],
     "pothole": [(1.5, "ninja_lead", calm), (5.5, "ninja_lead", bump_then_moving)],
+    "pothole_stop": [(1.5, "ninja_lead", calm), (4.0, "ninja_lead", bump_then_upright_stop)],
     "crash": [(1.0, "alert", calm), (4.0, "alert", crash_then_still), (11.0, "alert", crash_then_still)],
 }
 SCENARIOS["demo"] = (

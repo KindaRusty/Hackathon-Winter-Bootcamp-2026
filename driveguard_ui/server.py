@@ -51,6 +51,12 @@ def _default_state() -> dict[str, Any]:
             "confidence": 0.94,
             "g_peak": 1.02,
             "post_impact_still": False,
+            "connected": False,
+            "sample_hz": 0,
+            "g_live": 1.0,
+            "gyro_dps": 0.0,
+            "tilt_deg": 0.0,
+            "verifying_crash": False,
         },
         "updated_ts": int(time.time()),
     }
@@ -89,8 +95,9 @@ class DriveGuardServer:
         self._sos_dispatched = False
         self._version = 0
         self._camera_events: deque[dict[str, Any]] = deque(maxlen=25)
-        self._last_camera_sig: tuple[str, bool, bool, str] | None = (
+        self._last_camera_sig: tuple[str, str, bool, bool, str] | None = (
             "ALERT",
+            "CAR",
             False,
             False,
             "alert",
@@ -251,6 +258,7 @@ class DriveGuardServer:
             )
             status_note = str(payload.get("status_note", default_note))
 
+            was_pothole = bool(self._state.get("pothole_rejected", False))
             self._state.update(
                 {
                     "state": new_state,
@@ -266,7 +274,24 @@ class DriveGuardServer:
                     "updated_ts": int(time.time()),
                 }
             )
-            self._record_camera_event_locked(new_state, vision)
+            self._record_camera_event_locked(new_state, new_mode, vision, imu)
+            if pothole_rejected and not was_pothole:
+                try:
+                    p_conf = float(imu.get("confidence", 0.9))
+                except (TypeError, ValueError):
+                    p_conf = 0.9
+                try:
+                    g_pk = float(imu.get("g_peak", 0.0))
+                except (TypeError, ValueError):
+                    g_pk = 0.0
+                detail = status_note if payload.get("status_note") else f"Impact ({g_pk:.2f} G) rejected — rider kept moving"
+                self._append_event_locked(
+                    "POTHOLE_REJECTED",
+                    str(imu.get("label", "normal_ride")),
+                    p_conf,
+                    "ok",
+                    detail,
+                )
 
             if new_state == "SOS" and not self._sos_dispatched:
                 self._sos_dispatched = True
@@ -354,6 +379,13 @@ class DriveGuardServer:
                     "imu": imu,
                     "updated_ts": int(time.time()),
                 }
+            )
+            self._append_event_locked(
+                "CRASH_COUNTDOWN",
+                "crash_impact",
+                float(imu.get("confidence", 0.95)),
+                "danger",
+                f"2-stage crash ({g_peak:.2f} G + stillness) — {total_seconds}s countdown",
             )
             state_copy = self._notify_listeners_locked()
 
@@ -454,6 +486,13 @@ class DriveGuardServer:
                     "updated_ts": int(time.time()),
                 }
             )
+            self._append_event_locked(
+                "SOS_CANCELLED",
+                str(imu.get("label", "normal_ride")),
+                1.0,
+                "ok",
+                f"Countdown cancelled ({reason}) — returned to {restore_state}",
+            )
             state_copy = self._notify_listeners_locked()
 
         if self.on_cancel is not None:
@@ -485,17 +524,59 @@ class DriveGuardServer:
             self._notify_listeners_locked()
         return self.get_snapshot()
 
-    def _record_camera_event_locked(self, state: str, vision: dict[str, Any]) -> None:
+    def _append_event_locked(
+        self,
+        event_name: str,
+        label: str,
+        confidence: float,
+        severity: str,
+        detail: str,
+    ) -> None:
+        now_epoch = time.time()
+        try:
+            conf = round(float(confidence), 2)
+        except (TypeError, ValueError):
+            conf = 0.0
+
+        self._camera_events.appendleft(
+            {
+                "id": str(uuid.uuid4())[:8],
+                "ts": int(now_epoch),
+                "time_local": datetime.fromtimestamp(now_epoch, tz=UTC_PLUS_7).isoformat(
+                    timespec="seconds"
+                ),
+                "event": event_name,
+                "label": label,
+                "confidence": conf,
+                "severity": severity,
+                "detail": detail,
+            }
+        )
+
+    def _record_camera_event_locked(
+        self, state: str, mode: str, vision: dict[str, Any], imu: dict[str, Any]
+    ) -> None:
         looking_away = bool(vision.get("looking_away", False))
         low_light = bool(vision.get("low_light", False))
         v_label = str(vision.get("label", "unknown"))
-        sig = (state, looking_away, low_light, v_label)
+        sig = (state, mode, looking_away, low_light, v_label)
         if sig == self._last_camera_sig:
             return
         prev = self._last_camera_sig
         self._last_camera_sig = sig
 
-        if state == "DROWSY":
+        ev_label = v_label
+        ev_conf_raw = vision.get("confidence", 0.0)
+
+        if state == "DROWSY" and (mode == "NINJA_IMU" or imu.get("label") == "drowsy_nod"):
+            ev_name, severity, detail = (
+                "IMU_DROWSY_NOD",
+                "warn",
+                "Micro-sleep head nod detected via IMU — wake-up alarm",
+            )
+            ev_label = str(imu.get("label", "drowsy_nod"))
+            ev_conf_raw = imu.get("confidence", 0.8)
+        elif state == "DROWSY":
             ev_name, severity, detail = (
                 "DROWSY",
                 "warn",
@@ -526,7 +607,7 @@ class DriveGuardServer:
                 "No driver detected — system idle",
             )
         elif state == "ALERT" and prev is not None and prev[0] != "ALERT" or (
-            state == "ALERT" and prev is not None and prev[1]
+            state == "ALERT" and prev is not None and prev[2]
         ):
             ev_name, severity, detail = (
                 "ALERT_RECOVERED",
@@ -536,26 +617,11 @@ class DriveGuardServer:
         else:
             return
 
-        now_epoch = time.time()
         try:
-            conf = round(float(vision.get("confidence", 0.0)), 2)
+            conf = float(ev_conf_raw)
         except (TypeError, ValueError):
             conf = 0.0
-
-        self._camera_events.appendleft(
-            {
-                "id": str(uuid.uuid4())[:8],
-                "ts": int(now_epoch),
-                "time_local": datetime.fromtimestamp(now_epoch, tz=UTC_PLUS_7).isoformat(
-                    timespec="seconds"
-                ),
-                "event": ev_name,
-                "label": v_label,
-                "confidence": conf,
-                "severity": severity,
-                "detail": detail,
-            }
-        )
+        self._append_event_locked(ev_name, ev_label, conf, severity, detail)
 
     def clear_logs(self) -> dict[str, Any]:
         """Clear offline emergency log and camera event entries."""
@@ -564,6 +630,7 @@ class DriveGuardServer:
             self._camera_events.clear()
             self._last_camera_sig = (
                 self._state["state"],
+                self._state["mode"],
                 bool(self._state["vision"].get("looking_away", False)),
                 bool(self._state["vision"].get("low_light", False)),
                 str(self._state["vision"].get("label", "alert")),
