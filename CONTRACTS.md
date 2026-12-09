@@ -77,7 +77,7 @@ Exact class labels (4 core + 1 optional):
 ## 3. `Bridge` RPC Contract & Ports (UNO Q Python MPU ↔ Zephyr MCU, Owner: Hùng; Qwiic/TLS/HTTPS additions: Thịnh)
 
 - **MCU provides (`Bridge.provide_safe`):**
-  - `set_led_state(state: str)` — accepted values: `"PARKED"`, `"ALERT"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
+  - `set_led_state(state: str)` — accepted values: `"PARKED"`, `"ALERT"`, `"LOOK_AWAY"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
   - `set_countdown(seconds: int)` — renders digits + progress bar on the 8×13 LED Matrix during `CRASH_COUNTDOWN`
 - **MCU streams (`Bridge.notify`):**
   - `imu_sample(ax, ay, az, gx, gy, gz)` at **50 Hz** — accel in **g**, gyro in **deg/s**, with non-blocking Qwiic (`Wire1`) auto-reconnect on read failures.

@@ -1,10 +1,10 @@
 # DriveGuard Q — Verification & Results Table (`Tests 1–5`)
 
 > **Owners:** **Kiên (Tests 1–3 Vision)**, **Hùng & Thịnh (Tests 4–5 IMU Fusion & Crash Logic)**, **Hưng (Browser Camera & Phone GPS SOS Tests)**  
-> **Automated Suites Verified:**  
-> - `python -m unittest tests/test_fusion.py tests/test_driveguard_ui.py -v` → **42/42 passing** (`tests/test_fusion.py`: 29, `tests/test_driveguard_ui.py`: 13)  
-> - `node --test tests/test_browser_camera.cjs` → **4/4 passing** (camera permissions/switching + phone GPS opt-in/expiry/revocation)  
-> - `tests/test_main_camera.py`: **2/2** `CameraPreviewTests` pass on `main` (the remaining 9 `VisionFpsMeter` / `LOOK_AWAY` LED tests target Hùng's `origin/main` branch `a73b790`/`04ef979` prior to unification).
+> **Automated Suites Verified (75/75 passing):**  
+> - `python -m unittest discover -s tests -v` → **58/58 passing** (`tests/test_fusion.py`: 33, `tests/test_driveguard_ui.py`: 13, `tests/test_main_camera.py`: 12)  
+> - `python -m unittest discover -s dataset_tests -p "test_driver_vision.py" -v` → **13/13 passing**  
+> - `node --test tests/test_browser_camera.cjs` → **4/4 passing** (camera permissions/switching + phone GPS opt-in/expiry/revocation)
 
 ---
 

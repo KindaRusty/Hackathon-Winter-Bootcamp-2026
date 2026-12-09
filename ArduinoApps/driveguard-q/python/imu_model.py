@@ -13,6 +13,7 @@ from collections import deque
 import logging
 import math
 import os
+from pathlib import Path
 import time
 from typing import Any, Protocol
 
@@ -247,8 +248,11 @@ class EdgeImpulseImuClassifier:
 def load_classifier(impact_g: float = 2.8) -> ImuClassifier:
     path = os.environ.get("DRIVEGUARD_IMU_EIM", "").strip()
     if path:
+        model_path = Path(path).expanduser()
+        if not model_path.is_absolute():
+            model_path = Path(__file__).resolve().parent / model_path
         try:
-            return EdgeImpulseImuClassifier(path)
+            return EdgeImpulseImuClassifier(str(model_path))
         except Exception as exc:  # never let a bad model kill the demo
             log.warning("EI IMU model failed to load (%s) — using heuristic fallback", exc)
     return HeuristicImuClassifier(

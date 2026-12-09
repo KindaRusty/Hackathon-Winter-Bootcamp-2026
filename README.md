@@ -81,26 +81,29 @@ Hackathon-Winter-Bootcamp-2026/
 │       ├── sketch/
 │       │   ├── sketch.ino               # STM32 Zephyr 50 Hz IMU sampler & non-blocking 8x13 LED Matrix
 │       │   └── sketch.yaml              # Pinned arduino:zephyr & Arduino_Modulino libraries
-│       └── tools/feed_sensors.py        # 3-act demo & mock sensor feeder for :8071
+│       └── tools/
+│           ├── feed_sensors.py          # 3-act demo, ninja_cancel & IMU log replay feeder (:8071)
+│           └── record_imu.py            # Live Modulino IMU recorder over :8071
 ├── driveguard_ui/                       # Zero-dep Python stdlib web dashboard, /phone UI, TLS & SOS
 │   ├── server.py                        # HTTP (:8080) + HTTPS (:8443) + SSE, preview, frame & GPS endpoints
 │   ├── notifier.py                      # Telegram Bot SOS (with cooldown + GPS link) + offline log
 │   ├── tls.py                           # Self-signed TLS cert generator for /phone camera & GPS access
-│   ├── mock_simulator.py                # Standalone laptop simulator for UI/alarm/SOS testing
+│   ├── mock_simulator.py                # Standalone laptop simulator (--rehearsal mode supported)
 │   └── static/                          # Light-theme dashboard (index.html), /phone (phone.html), app.js, styles.css
 ├── dataset_tests/                       # Kien's ONNX vision pipeline, camera bridge & evaluation suite
 │   ├── driver_vision.py                 # VisionService producing A -> C JSON contract
 │   ├── eye_features.py                  # Temporal eye-closure, head-pose & occlusion rules
 │   ├── laptop_camera.py                 # Laptop webcam WebSocket sender (:8070)
 │   ├── train_eye_state.py               # Training & evaluation script for eye_state.onnx
+│   ├── test_driver_vision.py            # 13 vision rule & lost-camera fallback tests
 │   ├── models/                          # detector.onnx, face_landmark.onnx, eye_state.onnx, person.onnx
 │   └── ...                              # Benchmark & dataset test scripts (test_cew.py, test_ninja.py, etc.)
-├── results/                             # Measured Vision benchmark outputs (CSV & JSON)
-├── tests/                               # Automated test suites
-│   ├── test_fusion.py                   # 29 tests: vision/IMU fusion, head-turn & pothole rejection, crash latch
+├── results/                             # Measured Vision benchmark & e2e cancel logs (CSV, JSON, TXT)
+├── tests/                               # Automated test suites (58 Python + 4 Node tests)
+│   ├── test_fusion.py                   # 33 tests: vision/IMU fusion, dropout/pothole rejection, countdown & replay
 │   ├── test_driveguard_ui.py            # 13 tests: HTTP/HTTPS/TLS, camera preview/switch, state tracking, GPS & SOS
-│   ├── test_browser_camera.cjs          # 4 Node tests: browser camera picker/cleanup & phone GPS share/expiry
-│   └── test_main_camera.py              # CameraPreviewTests (2 passing) + origin/main FPS/LED tests
+│   ├── test_main_camera.py              # 12 tests: camera preview, VisionFpsMeter, live LOOK_AWAY & physical LED
+│   └── test_browser_camera.cjs          # 4 Node tests: browser camera picker/cleanup & phone GPS share/expiry
 ├── docs/
 │   ├── RESULTS_TABLE.md                 # Evaluation metrics (Tests 1-5 & end-to-end checklist)
 │   └── PRESENTATION_SCRIPT.md           # Canva slide blueprint, 5-min pitch, 3-min demo & Q&A script
@@ -116,10 +119,11 @@ Hackathon-Winter-Bootcamp-2026/
 
 ### 1. Run the Automated Test Suites (Zero Hardware Required)
 ```bash
-python -m unittest tests/test_fusion.py tests/test_driveguard_ui.py -v
+python -m unittest discover -s tests -v
+python -m unittest discover -s dataset_tests -p "test_driver_vision.py" -v
 node --test tests/test_browser_camera.cjs
 ```
-Expected: **42/42 Python tests passing** (`29` fusion/IMU + `13` UI/HTTPS/GPS/SOS) and **4/4 Node browser tests passing**.
+Expected: **75/75 tests passing (`OK`)** — `58` core/UI/camera tests (`tests/`), `13` vision rule tests (`dataset_tests/`), and `4` browser tests (`node --test`).
 
 ### 2. Run the Standalone Web Dashboard & Phone Simulator Locally
 ```bash
@@ -162,7 +166,8 @@ When finished testing on the board, always stop the app cleanly:
 | **Eye State (Test 1)** | CEW held-out photos (unseen subjects) | **98.6%** closed (`219/222`), **97.0%** open (`227/234`), **0.9968 AUC** | [`results/eye_state.json`](./results/eye_state.json) |
 | **Lighting & Pose (Test 2)** | 24 clips (4 people, bright/dim/dark, `2,318` frames) + ONNX parity | **99.956%** ONNX vs MediaPipe eye agreement (`4,493/4,495`); wrong `ninja_lead` in **0.7%** of frames | [`results/camera_results.csv`](./results/camera_results.csv) |
 | **Ninja Lead Occlusion (Test 3)** | 76 real sunglasses photos + 24 drawn occlusion clips | **93.4%** real sunglasses (`71/76`); **24/24** clips switched (`0.7 s` sunglasses, `1.5 s` mask+sunglasses median) | [`docs/RESULTS_TABLE.md`](./docs/RESULTS_TABLE.md) |
-| **IMU Fusion & Anti-Pothole (Tests 4–5)** | `tests/test_fusion.py` deterministic suite | **29/29** passing (head-turn/shake/brake rejection, upright-stop pothole rejection, 2-stage crash latch) | [`tests/test_fusion.py`](./tests/test_fusion.py) |
+| **IMU Fusion & Anti-Pothole (Tests 4–5)** | `tests/test_fusion.py` deterministic suite | **33/33** passing (head-turn/shake/brake rejection, dropout & upright-stop pothole rejection, crash latch, replay) | [`tests/test_fusion.py`](./tests/test_fusion.py) |
+| **Camera Integration, FPS & LED** | `tests/test_main_camera.py` + `dataset_tests/test_driver_vision.py` | **12/12** camera/FPS/`LOOK_AWAY` LED tests + **13/13** vision rule tests passing | [`tests/test_main_camera.py`](./tests/test_main_camera.py) |
 | **Web UI, HTTPS Cam, GPS & SOS** | `tests/test_driveguard_ui.py` + `tests/test_browser_camera.cjs` | **13/13** Python UI tests + **4/4** Node browser tests passing (preview, `MultiSourceCamera`, state tracking, GPS SOS, cancel, offline log) | [`tests/test_driveguard_ui.py`](./tests/test_driveguard_ui.py) |
 
 ---
@@ -183,7 +188,7 @@ When finished testing on the board, always stop the app cleanly:
 | Member | Role | Actual Delivered Work | Git Commits |
 | :--- | :--- | :--- | :--- |
 | **Kiên** | **A. Camera & Vision ML + Dashboard Layout & Telegram Throttle** | 4-model ONNX Runtime pipeline, `VisionService`, `eye_features.py`, `laptop_camera.py` (`:8070`), `pack_camera.py`, Tests 1–3 benchmarks & `results/`, plus 2-column dashboard layout, auto-start browser cam, English UI, `"Focus"` label & 60 s Telegram cooldown (`cfc7a85`) | `4` |
-| **Hùng** | **C. Core System, UNO Q Firmware & Light UI Overhaul** | Zephyr `sketch.ino` (50 Hz IMU + Bridge RPC + non-blocking 8×13 LED Matrix), initial `python/main.py`, `fusion.py`, `imu_model.py`, `deploy_unoq.ps1`, `feed_sensors.py`, initial 17 tests, plus light-theme dashboard/`/phone` UI redesign & `has_state`/`sensor_fields` tracking (`167e979`, `9c80bed`); plus `origin/main` USB/FPS/`LOOK_AWAY` commits | `5` (merged) + `2` (`origin/main`) |
+| **Hùng** | **C. Core System, UNO Q Firmware, Board Tests & Light UI** | Zephyr `sketch.ino` (50 Hz IMU + Bridge RPC + 8×13 LED Matrix incl. `LOOK_AWAY`), `python/main.py` (`VisionFpsMeter`, live `looking_away`), `fusion.py`, `imu_model.py`, `deploy_unoq.ps1`, `feed_sensors.py`, `record_imu.py`, `--rehearsal`, `test_driver_vision.py`, `test_main_camera.py`, plus light-theme dashboard/`/phone` UI redesign & `has_state`/`sensor_fields` tracking | `7` |
 | **Hưng** | **B (Original: IMU) / Live Camera Preview, Phone GPS SOS & Browser Tests** | Main dashboard live camera preview (`/api/camera/preview.jpg`, `MultiSourceCamera.preview_jpeg()`, browser camera picker), `/phone` GPS location sharing for Telegram SOS (`/api/sos/location`), `tests/test_browser_camera.cjs`, `tests/test_main_camera.py` (`fc71591`, `90f35cf`), plus hardware/props support | `2` |
 | **Thịnh** | **D + B. Product, Web UI/HTTPS, IMU Fusion, Deploy & Docs** | Stdlib `DriveGuardServer` (`:8080`), initial dashboard + 8×13 LED mirror, `/phone` Cancel UI + HTTPS camera (`:8443`, `MultiSourceCamera`), audio alarm, Telegram SOS + offline log, UNO Q deploy/sketch fixes, Modulino gravity-aligned IMU fusion & upright-stop pothole rejection, `phone.html` merge cleanup, `test_fusion.py` (29) & `test_driveguard_ui.py`, contracts & pitch script | `11+` |
 

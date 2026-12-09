@@ -147,10 +147,13 @@ def show(frame, lines):
 
 
 def live(args):
+    vision = DriverVision()
     camera = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY)
     if not camera.isOpened():
+        vision.close()
+        camera.release()
         raise SystemExit("Khong mo duoc webcam. Dong ung dung khac dang dung webcam.")
-    vision, rows, start = DriverVision(), [], time.monotonic()
+    start = time.monotonic()
 
     def step(lines):
         ok, frame = camera.read()
@@ -173,32 +176,31 @@ def live(args):
             while step([text, "Giu nguyen..."])[0] < begin + wait:
                 pass
             beep()
-            begin, labels = time.monotonic() - start, []
-            while not labels or t < begin + args.seconds:
+            begin = t = time.monotonic() - start
+            labels = []
+            while t < begin + args.seconds:
                 t, label, _ = step([text, "DANG DO"])
                 labels.append(label)
             beep()
             correct = sum(label == expected for label in labels)
-            rows.append(dict(time=datetime.now().isoformat(timespec="seconds"), person=args.person, light=args.light,
-                             step=name, expected=expected, frames=len(labels), correct=correct,
-                             **{k: labels.count(k) for k in ("alert", "drowsy", "ninja_lead", "no_driver")}))
+            row = dict(time=datetime.now().isoformat(timespec="seconds"), person=args.person, light=args.light,
+                       step=name, expected=expected, frames=len(labels), correct=correct,
+                       **{k: labels.count(k) for k in ("alert", "drowsy", "ninja_lead", "no_driver")})
+            RESULTS.mkdir(exist_ok=True)
+            path = RESULTS / "ninja_live.csv"
+            with path.open("a", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, row)
+                if file.tell() == 0:
+                    writer.writeheader()
+                writer.writerow(row)
             print(f"{name}: {correct}/{len(labels)} khung dung ({expected})", flush=True)
+        print(path)
     except KeyboardInterrupt:
         print("Dung som, cac buoc da xong van duoc luu.")
     finally:
         camera.release()
         vision.close()
         cv2.destroyAllWindows()
-    if rows:
-        RESULTS.mkdir(exist_ok=True)
-        path = RESULTS / "ninja_live.csv"
-        new = not path.exists()
-        with path.open("a", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, rows[0])
-            if new:
-                writer.writeheader()
-            writer.writerows(rows)
-        print(path)
 
 
 def main():
@@ -214,6 +216,8 @@ def main():
     p.add_argument("--camera", type=int, default=0)
     p.add_argument("--seconds", type=float, default=8, help="measured per step")
     args = parser.parse_args()
+    if args.command == "live" and not 0 < args.seconds < float("inf"):
+        parser.error("--seconds must be finite and positive")
     (drawn if args.command == "drawn" else live)(args)
 
 

@@ -9,6 +9,7 @@ import socket
 import time
 
 from .server import DriveGuardServer
+from .notifier import SOSNotifier
 
 
 def load_dotenv(env_path: Path) -> None:
@@ -44,6 +45,8 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="Run DriveGuard Q Web Dashboard & Simulator")
     parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--rehearsal", action="store_true",
+                        help="Disable Telegram and save SOS entries to data/demo_emergency_log.jsonl")
     parser.add_argument(
         "--port",
         type=int,
@@ -58,7 +61,10 @@ def main() -> None:
     args = parser.parse_args()
 
     https_port = args.https_port if args.https_port > 0 else None
-    server = DriveGuardServer(host=args.host, port=args.port, https_port=https_port)
+    notifier = None
+    if args.rehearsal:
+        notifier = SOSNotifier(log_path=repo_root / "data" / "demo_emergency_log.jsonl", telegram_enabled=False)
+    server = DriveGuardServer(host=args.host, port=args.port, https_port=https_port, notifier=notifier)
     server.start(background=True)
 
     lan_ip = detect_lan_ip()

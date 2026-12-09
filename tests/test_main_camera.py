@@ -109,6 +109,14 @@ class CameraPreviewTests(unittest.TestCase):
 
 
 class LiveLookAwayTests(unittest.TestCase):
+    def test_api_reports_detector_calibration_and_runtime(self) -> None:
+        app, clock, _ = make_app()
+        settle_alert(app, clock)
+        for ready in (False, True):
+            app._on_camera_result({"label": "alert", "confidence": 0.95}, [], {"ready": ready})
+            vision = push(app)["vision"]
+            self.assertEqual(vision["calibrating"], not ready)
+            self.assertEqual(vision["runtime"], "uno_q" if dg.ON_BOARD else "laptop")
     def test_flag_follows_camera_and_turns_off_immediately(self) -> None:
         app, clock, _ = make_app()
         settle_alert(app, clock)

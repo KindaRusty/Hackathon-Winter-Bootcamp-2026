@@ -57,6 +57,7 @@ class FusionConfig:
     settle_s: float = 0.3             # ignore ringing right after impact
     still_required_s: float = 2.0     # stage 2: continuous stillness needed
     verify_timeout_s: float = 4.0     # give up (pothole) after settle + this
+    max_sample_gap_s: float = 0.25    # missing IMU data cannot count as stillness
     still_accel_tol_g: float = 0.15   # | |a| - 1g | below this = still
     still_gyro_dps: float = 25.0
     require_tilt: bool = True         # require post-impact tilt so pothole + stop != SOS
@@ -99,6 +100,7 @@ class CrashDetector:
         self.g_peak = 0.0
         self.still_since: float | None = None
         self.upright_still_since: float | None = None
+        self._last_sample_ts: float | None = None
         self.pre_gravity: tuple[float, float, float] | None = None
         self.tilt_deg = 0.0
 
@@ -175,6 +177,17 @@ class CrashDetector:
         self.g_peak = max(self.g_peak, mag) if elapsed < cfg.settle_s else self.g_peak
         if elapsed < cfg.settle_s:
             return None
+        if elapsed > cfg.settle_s + cfg.verify_timeout_s:
+            self.tilt_deg = self._tilt_from_baseline(ax, ay, az)
+            self._cooldown_until = ts + cfg.post_reject_cooldown_s
+            verdict = self._verdict("rejected", ts, reason="kept_moving")
+            self.reset()
+            return verdict
+
+        if self._last_sample_ts is not None and ts - self._last_sample_ts > cfg.max_sample_gap_s:
+            self.still_since = None
+            self.upright_still_since = None
+        self._last_sample_ts = ts
 
         cur_tilt = self._tilt_from_baseline(ax, ay, az)
         still = abs(mag - 1.0) <= cfg.still_accel_tol_g and gyro <= cfg.still_gyro_dps

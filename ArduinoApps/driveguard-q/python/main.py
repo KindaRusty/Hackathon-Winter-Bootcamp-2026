@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import queue
@@ -26,6 +27,7 @@ import socketserver
 import sys
 import threading
 import time
+from collections import deque
 from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
@@ -39,7 +41,7 @@ sys.path.insert(0, str(HERE))
 from driveguard_ui import DriveGuardServer  # noqa: E402
 from driveguard_ui.mock_simulator import load_dotenv  # noqa: E402
 from fusion import IMU_LABELS, VISION_LABELS, FusionConfig, FusionEngine  # noqa: E402
-from imu_model import ImuWindow, load_classifier  # noqa: E402
+from imu_model import ImuWindow, Sample, load_classifier  # noqa: E402
 
 try:
     from arduino.app_utils import App, Bridge  # type: ignore
@@ -54,6 +56,8 @@ log = logging.getLogger("driveguard")
 CRASH_STATES = frozenset({"CRASH_COUNTDOWN", "SOS"})
 PUSH_INTERVAL_S = 0.5
 POTHOLE_BANNER_S = 3.0
+LOOK_AWAY_EVENT_HOLD_S = 2.5  # only for older camera builds that send events but no live info
+FPS_LOG_INTERVAL_S = 10.0
 
 
 def _normalize_bgr_frame(frame: Any, is_rgb: bool = False) -> Any:
@@ -164,11 +168,11 @@ class MultiSourceCamera:
             return "none"
 
 
-def _open_primary_camera() -> tuple[Callable[[], Any] | None, str]:
+def _open_primary_camera() -> tuple[Callable[[], Any] | None, str, Callable[[], None] | None]:
     """Open configured primary camera source (ws, usb, laptop, or off)."""
     source = os.environ.get("DRIVEGUARD_CAMERA", "ws" if ON_BOARD else "off").strip().lower()
     if source == "off":
-        return None, "none"
+        return None, "none", None
     fps = int(os.environ.get("DRIVEGUARD_CAMERA_FPS", "15"))  # drop to 8 if the board is slow
     is_rgb = os.environ.get("DRIVEGUARD_CAMERA_RGB", "0") == "1"
 
@@ -176,29 +180,109 @@ def _open_primary_camera() -> tuple[Callable[[], Any] | None, str]:
         from arduino.app_peripherals.camera import Camera  # type: ignore
 
         cam = Camera("ws://0.0.0.0:8070" if source == "ws" else 0, resolution=(640, 480), fps=fps)
-        cam.start()
-        return (lambda: _normalize_bgr_frame(cam.capture(), is_rgb=is_rgb)), ("laptop" if source == "ws" else "usb")
+        try:
+            cam.start()
+        except Exception:
+            cam.stop()
+            raise
+        return (lambda: _normalize_bgr_frame(cam.capture(), is_rgb=is_rgb)), ("laptop" if source == "ws" else "usb"), cam.stop
 
+    if source != "laptop":
+        raise ValueError(f"unknown camera source: {source}")
     import cv2
 
     cap = cv2.VideoCapture(int(os.environ.get("DRIVEGUARD_CAMERA_INDEX", "0")))
-    return (lambda: (lambda ok_frame: ok_frame[1] if ok_frame[0] else None)(cap.read())), "laptop"
+    if not cap.isOpened():
+        cap.release()
+        raise RuntimeError("cannot open webcam")
+    cap.set(cv2.CAP_PROP_FPS, fps)
+
+    def capture():
+        ok, frame = cap.read()
+        return frame if ok else None
+
+    return capture, "laptop", cap.release
 
 
-def start_camera(on_result: Any, camera_mux: MultiSourceCamera | None = None) -> Any:
-    """Start Kiên's (A) VisionService backed by MultiSourceCamera (laptop + phone)."""
+class VisionFpsMeter:
+    """Counts frames that really finished DriverVision.process() on this device.
+
+    The laptop sender's `--fps 15` is only the target send rate. `processed` is what the board's
+    ONNX pipeline actually completed, `received` is what arrived from the camera transport, so a
+    low number tells us whether the bottleneck is the USB stream or the inference.
+    """
+
+    WINDOW_S = 30.0
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._processed: deque[float] = deque()
+        self._received: deque[float] = deque()
+        self._started = clock()
+        self.total_processed = 0
+
+    def _mark(self, stamps: deque[float]) -> None:
+        now = self._clock()
+        with self._lock:
+            stamps.append(now)
+            while stamps and now - stamps[0] > self.WINDOW_S:
+                stamps.popleft()
+            if stamps is self._processed:
+                self.total_processed += 1
+
+    def mark_processed(self) -> None:
+        self._mark(self._processed)
+
+    def mark_received(self) -> None:
+        self._mark(self._received)
+
+    def snapshot(self) -> dict[str, float]:
+        now = self._clock()
+        with self._lock:
+            uptime = max(now - self._started, 1e-6)
+
+            def rate(stamps: deque[float], window: float) -> float:
+                span = min(window, uptime)
+                return round(sum(1 for t in stamps if now - t <= span) / span, 1)
+
+            return {
+                "fps": rate(self._processed, 5.0),
+                "fps_30s": rate(self._processed, self.WINDOW_S),
+                "received_fps": rate(self._received, 5.0),
+                "frames_total": self.total_processed,
+            }
+
+
+def start_camera(
+    on_result: Callable[[dict[str, Any], Any, dict[str, Any]], None],
+    camera_mux: MultiSourceCamera | None = None,
+    fps_meter: VisionFpsMeter | None = None,
+) -> Any:
+    """Start Kiên's (A) VisionService backed by MultiSourceCamera (laptop + phone).
+
+    on_result(message, events, info) also receives DriverVision.info, whose `looking_away`
+    is the LIVE head-turn flag (on after 2 s turned, off as soon as the head is straight).
+    Never raises: on any failure the app keeps running without the camera.
+    """
     allow_phone = os.environ.get("DRIVEGUARD_PHONE_CAMERA", "1" if ON_BOARD else "0") == "1"
     source = os.environ.get("DRIVEGUARD_CAMERA", "ws" if ON_BOARD else "off").strip().lower()
     if source == "off" and not allow_phone:
         return None
+    close_camera = None
     try:
-        from camera.driver_vision import VisionService
+        try:
+            from camera.driver_vision import VisionService
+        except ModuleNotFoundError as exc:
+            if exc.name != "camera":
+                raise
+            from dataset_tests.driver_vision import VisionService
 
         primary_capture: Callable[[], Any] | None = None
         primary_name = "none"
         if source != "off":
             try:
-                primary_capture, primary_name = _open_primary_camera()
+                primary_capture, primary_name, close_camera = _open_primary_camera()
             except Exception as exc:
                 log.warning("Primary camera source (%s) failed (%s) — phone camera still ready", source, exc)
 
@@ -210,10 +294,49 @@ def start_camera(on_result: Any, camera_mux: MultiSourceCamera | None = None) ->
         else:
             return None
 
-        service = VisionService(capture_fn, on_result).start()
-        log.info("Camera VisionService started (primary=%s, phone_inbox=%s)", primary_name, allow_phone)
+        def capture_counted() -> Any:
+            frame = capture_fn()
+            if frame is not None and fps_meter is not None:
+                fps_meter.mark_received()
+            return frame
+
+        holder: dict[str, Any] = {}
+
+        def deliver(message: dict[str, Any], events: Any) -> None:
+            vision = getattr(holder.get("service"), "vision", None)
+            on_result(message, events, dict(getattr(vision, "info", None) or {}))
+
+        class ManagedVisionService(VisionService):
+            def stop(self):
+                nonlocal close_camera
+                try:
+                    super().stop()
+                finally:
+                    if close_camera is not None:
+                        close_camera()
+                        close_camera = None
+
+        service = ManagedVisionService(capture_counted, deliver)
+        holder["service"] = service
+        if fps_meter is not None:
+            original_process = service.vision.process
+
+            def counted_process(frame: Any, t: float) -> Any:
+                result = original_process(frame, t)
+                fps_meter.mark_processed()
+                return result
+
+            service.vision.process = counted_process
+        service.start()
+        log.info("Camera VisionService started (configured=%s, primary=%s, phone_inbox=%s)",
+                 source, primary_name, allow_phone)
         return service
     except Exception as exc:
+        if close_camera is not None:
+            try:
+                close_camera()
+            except Exception:
+                log.debug("camera cleanup failed", exc_info=True)
         log.error("Camera failed to start (%s) — continuing in IMU-only mode", exc)
         return None
 
@@ -265,6 +388,7 @@ class DriveGuardApp:
         self.classifier = load_classifier(self.cfg.impact_g)
         self.window = ImuWindow(self.classifier.window_samples, stride_samples=10)  # 200 ms @ 50 Hz
         self._window_lock = threading.Lock()
+        self._ui_callback_lock = threading.Lock()
         self.mcu = McuLink()
         self.camera_mux = MultiSourceCamera()
         self.ui = DriveGuardServer(
@@ -276,6 +400,8 @@ class DriveGuardApp:
         )
         self.inbox_port = inbox_port
         self._inbox: socketserver.ThreadingTCPServer | None = None
+        self._recorder_lock = threading.Lock()
+        self._imu_recorder: queue.Queue[tuple[float, Sample]] | None = None
         self._last_push = 0.0
         self._last_key: tuple[str, str, bool, str, str, bool, bool] | None = None
         self._pothole_until = 0.0
@@ -283,8 +409,12 @@ class DriveGuardApp:
         self.helmet_tap_cancel = os.environ.get("DRIVEGUARD_HELMET_TAP_CANCEL", "0") == "1"
         self.camera_only = os.environ.get("DRIVEGUARD_CAMERA_ONLY", "0") == "1"
         self._look_away_until = 0.0
+        self._look_away_live = False
+        self._camera_calibrating: bool | None = None
         self._look_away_lock = threading.Lock()
         self._imu_stream_logged = False
+        self.fps_meter = VisionFpsMeter()
+        self._last_fps_log = time.monotonic()
         self.vision: Any = None
 
     # ------------------------------------------------------------------ lifecycle
@@ -292,8 +422,9 @@ class DriveGuardApp:
         self.ui.start(background=True)
         self._start_inbox()
         if ON_BOARD:
-            Bridge.provide("imu_sample", self.handle_imu_sample)
-        self.vision = start_camera(self._on_camera_result, camera_mux=self.camera_mux)
+            Bridge.provide("imu_sample", self.handle_board_imu_sample)
+        self.vision = start_camera(self._on_camera_result, camera_mux=self.camera_mux,
+                                   fps_meter=self.fps_meter)
         self.mcu.set_led_state(self.fusion.state)
         log.info("DriveGuard Q up | dashboard :%d (https=%s) | sensor inbox :%d | board=%s | imu model=%s | camera=%s",
                  self.ui.actual_port, self.ui.actual_https_port, self.inbox_port, ON_BOARD,
@@ -302,7 +433,8 @@ class DriveGuardApp:
     def _on_phone_frame(self, jpeg_bytes: bytes, source: str) -> None:
         self.camera_mux.push_phone_jpeg(jpeg_bytes, source=source)
 
-    def _on_camera_result(self, message: dict[str, Any], events: Any) -> None:
+    def _on_camera_result(self, message: dict[str, Any], events: Any,
+                          info: dict[str, Any] | None = None) -> None:
         # Runs on Kiên's camera thread; FusionEngine locks internally.
         self.fusion.on_vision(message)
         event_names = {
@@ -311,15 +443,31 @@ class DriveGuardApp:
         }
         now = time.monotonic()
         with self._look_away_lock:
-            if "LOOK_AWAY" in event_names:
-                self._look_away_until = now + 2.5
-                log.debug("camera event LOOK_AWAY")
+            if info and "ready" in info:
+                self._camera_calibrating = not info["ready"]
+            else:
+                # Older camera packages signal baseline collection with a zero-confidence alert.
+                self._camera_calibrating = message.get("label") == "alert" and message.get("confidence") == 0
+            was_away = self._look_away_live or now < self._look_away_until
+            if info and "looking_away" in info:
+                # Live flag from Kiên's DriverCamera: on after the head has been turned for 2 s,
+                # stays on for as long as it stays turned, off the moment the head is straight.
+                self._look_away_live = bool(info["looking_away"])
+                self._look_away_until = 0.0
+            elif "LOOK_AWAY" in event_names:
+                self._look_away_until = now + LOOK_AWAY_EVENT_HOLD_S
             elif "CAN_SEE" in event_names or "EYES_CLOSED" in event_names:
                 self._look_away_until = 0.0
+            is_away = self._look_away_live or now < self._look_away_until
+        if is_away != was_away:
+            # INFO + wall-clock timestamps so Thịnh can match them against the stopwatch.
+            log.info("LOOK_AWAY %s (turn=%s, label=%s)", "ON" if is_away else "OFF",
+                     (info or {}).get("turn"), message.get("label"))
 
     def stop(self) -> None:
         if self.vision is not None:
             self.vision.stop()
+            self.vision = None
         if self._inbox is not None:
             self._inbox.shutdown()
             self._inbox.server_close()
@@ -330,9 +478,15 @@ class DriveGuardApp:
 
         class Handler(socketserver.StreamRequestHandler):
             def handle(self) -> None:
-                for raw in self.rfile:
+                while raw := self.rfile.readline(8192):
+                    if not raw.endswith(b"\n"):
+                        return
                     try:
-                        app.handle_message(json.loads(raw.decode("utf-8")))
+                        message = json.loads(raw)
+                        if isinstance(message, dict) and message.get("type") == "subscribe_imu":
+                            app._stream_board_imu(self)
+                            return
+                        app.handle_message(message)
                     except (ValueError, TypeError) as exc:
                         log.debug("bad inbox line %r: %s", raw[:80], exc)
 
@@ -342,38 +496,90 @@ class DriveGuardApp:
         threading.Thread(target=self._inbox.serve_forever, name="inbox", daemon=True).start()
 
     # ------------------------------------------------------------------ inputs
+    def _stream_board_imu(self, client: socketserver.StreamRequestHandler) -> None:
+        samples: queue.Queue[tuple[float, Sample]] = queue.Queue(maxsize=250)
+        with self._recorder_lock:
+            error = None
+            if not ON_BOARD:
+                error = "IMU capture requires a running UNO Q"
+            elif self._imu_recorder is not None:
+                error = "an IMU recorder is already connected"
+            else:
+                self._imu_recorder = samples
+
+        try:
+            client.connection.settimeout(5)
+            if error:
+                client.wfile.write(json.dumps({"error": error}).encode() + b"\n")
+                return
+            while True:
+                timestamp, axes = samples.get(timeout=5)
+                client.wfile.write(json.dumps({"time_s": timestamp, "v": axes}).encode() + b"\n")
+        except (OSError, queue.Empty):
+            pass
+        finally:
+            with self._recorder_lock:
+                if self._imu_recorder is samples:
+                    self._imu_recorder = None
+
+    def handle_board_imu_sample(self, ax: float, ay: float, az: float,
+                                gx: float, gy: float, gz: float) -> None:
+        timestamp = time.monotonic()
+        sample = self.handle_imu_sample(ax, ay, az, gx, gy, gz)
+        recorder = self._imu_recorder
+        if recorder is not None:
+            try:
+                recorder.put_nowait((timestamp, sample))
+            except queue.Full:
+                log.debug("IMU recorder could not keep up")
+
     def handle_imu_sample(self, ax: float, ay: float, az: float,
-                          gx: float, gy: float, gz: float) -> None:
+                          gx: float, gy: float, gz: float) -> Sample:
         sample = (float(ax), float(ay), float(az), float(gx), float(gy), float(gz))
+        if not all(math.isfinite(axis) for axis in sample):
+            raise ValueError("IMU axes must be finite")
         if not self._imu_stream_logged:
             self._imu_stream_logged = True
             log.info("Modulino IMU stream live (a=%.2f,%.2f,%.2f G | g=%.1f,%.1f,%.1f dps)", *sample)
         self.fusion.on_imu_sample(*sample)
         with self._window_lock:
             self.window.push(sample)
+        return sample
 
     def handle_message(self, msg: dict[str, Any]) -> None:
+        if not isinstance(msg, dict):
+            raise ValueError("expected a JSON object")
         kind = msg.get("type")
         if kind == "imu_sample":
-            self.handle_imu_sample(*msg["v"][:6])
+            axes = msg.get("v")
+            if not isinstance(axes, list) or len(axes) != 6:
+                raise ValueError("expected six IMU axes in v")
+            self.handle_imu_sample(*axes)
         elif kind == "vision" or (kind is None and msg.get("label") in VISION_LABELS):
             self.fusion.on_vision(msg)
         elif kind == "imu" or (kind is None and msg.get("label") in IMU_LABELS):
             self.fusion.on_imu_result(msg)
 
     # ------------------------------------------------------------------ UI callbacks
-    def _on_ui_state(self, state: dict[str, Any]) -> None:
-        led = state.get("led_state", state.get("state", "ALERT"))
-        if led == "CRASH_COUNTDOWN":
-            self.mcu.set_countdown(state.get("countdown", self.cfg.countdown_s))
-        self.mcu.set_led_state(led)
-        if led in CRASH_STATES:
-            self.fusion.latch()  # also covers countdowns started from the dashboard mock buttons
+    def _on_ui_state(self, _state: dict[str, Any]) -> None:
+        with self._ui_callback_lock:
+            # A countdown tick can deliver its callback after the driver cancels.
+            state = self.ui.state
+            led = state["led_state"]
+            if led == "CRASH_COUNTDOWN":
+                self.mcu.set_countdown(state["countdown"])
+            elif led == "ALERT" and state.get("vision", {}).get("looking_away"):
+                led = "LOOK_AWAY"  # same name as the dashboard's LED-mirror pattern
+            self.mcu.set_led_state(led)
+            if led in CRASH_STATES:
+                self.fusion.latch()
 
     def _on_cancel(self, reason: str) -> None:
-        log.info("Crash countdown cancelled (%s)", reason)
-        self.fusion.clear_latch()
-        self._last_key = None  # force an immediate fresh push
+        with self._ui_callback_lock:
+            if self.ui.state["state"] not in CRASH_STATES:
+                log.info("Crash countdown cancelled (%s)", reason)
+                self.fusion.clear_latch()
+                self._last_key = None  # force an immediate fresh push
 
     # ------------------------------------------------------------------ main loop
     def step(self) -> None:
@@ -405,7 +611,7 @@ class DriveGuardApp:
                 if self.ui.state["state"] == "CRASH_COUNTDOWN":
                     self.ui.cancel_countdown(reason="helmet_tap")
 
-        if self.fusion.latched or self.ui.state["state"] in CRASH_STATES:
+        if snap["state"] in CRASH_STATES or self.fusion.latched or self.ui.state["state"] in CRASH_STATES:
             return  # the UI server owns the countdown / SOS until the driver cancels
 
         now = time.monotonic()
@@ -413,12 +619,18 @@ class DriveGuardApp:
             snap = {**snap, "state": "PARKED", "mode": "CAR"}
 
         with self._look_away_lock:
-            looking_away = now < self._look_away_until and snap["state"] == "ALERT"
+            looking_away = (self._look_away_live or now < self._look_away_until) and snap["state"] == "ALERT"
+            calibrating = self.vision is not None if self._camera_calibrating is None else self._camera_calibrating
         cam_source = self.camera_mux.active_source
         imu_snap = snap.get("imu", {})
         imu_label = str(imu_snap.get("label", ""))
         imu_verifying = bool(imu_snap.get("verifying_crash", False))
         imu_connected = bool(imu_snap.get("connected", False))
+        fps = self.fps_meter.snapshot()
+        if self.vision is not None and now - self._last_fps_log >= FPS_LOG_INTERVAL_S:
+            self._last_fps_log = now
+            log.info("Vision FPS on device: %.1f (5s) | %.1f (30s) | received %.1f | frames %d",
+                     fps["fps"], fps["fps_30s"], fps["received_fps"], fps["frames_total"])
 
         key = (snap["state"], snap["mode"], looking_away, cam_source, imu_label, imu_verifying, imu_connected)
         if key == self._last_key and now - self._last_push < PUSH_INTERVAL_S:
@@ -427,10 +639,14 @@ class DriveGuardApp:
             log.info("State -> %s (mode %s, look_away=%s, src=%s, imu=%s, verify=%s, imu_up=%s)", *key)
         payload = {**snap, "camera_source": cam_source, "vision": dict(snap["vision"])}
         payload["vision"]["looking_away"] = looking_away
+        payload["vision"]["calibrating"] = calibrating
+        payload["vision"]["runtime"] = "uno_q" if ON_BOARD else "laptop"
+        payload["vision"].update(fps)
         if now < self._pothole_until:
             payload.update({"pothole_rejected": True, "status_note": self._pothole_note})
-        self.ui.update_state(payload)
-        self._last_key, self._last_push = key, now
+        published = self.ui.update_state(payload, only_while_monitoring=True)
+        if published["state"] == snap["state"] and published["mode"] == snap["mode"]:
+            self._last_key, self._last_push = key, now
 
     def loop_once(self) -> None:
         try:

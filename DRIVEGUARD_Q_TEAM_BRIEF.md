@@ -3,7 +3,7 @@
 > **Event:** Swinburne–Qualcomm Winter Bootcamp 2026: *Physical Edge AI* Hackathon (7–10 Dec 2026, Hanoi)  
 > **Team Size:** 4 Members | **Target Prize:** 3,000,000 VND  
 > **Hardware:** Arduino UNO Q (Qualcomm Dragonwing Linux MPU + STM32 Zephyr MCU + 8×13 LED Matrix) + Modulino Movement (6-axis IMU over Qwiic/I2C) + Dashboard Browser Cam / Laptop Webcam (`:8070`) / HTTPS Phone Camera (`:8443`) + Phone Cancel & GPS UI (`:8080` / `:8443`)  
-> **Note:** Updated from actual Git commit logs on `main` (merged with `origin/feat/modulino-imu-fusion` at `1a9520a`) so roles, models, endpoints, and checklists match the deployed codebase.
+> **Note:** Updated from actual Git commit logs on `main` (unified with both `origin/main` and `origin/feat/modulino-imu-fusion`; **75/75** automated tests passing) so roles, models, endpoints, and checklists match the deployed codebase.
 
 ---
 
@@ -75,7 +75,7 @@ flowchart TD
 
 ### C. `Bridge` RPC Contract (Python MPU ↔ Zephyr MCU, Owner: Hùng; Qwiic reconnect fix: Thịnh)
 - **MCU provides (`Bridge.provide_safe`):**
-  - `set_led_state(state: str)` — `"PARKED"`, `"ALERT"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
+  - `set_led_state(state: str)` — `"PARKED"`, `"ALERT"`, `"LOOK_AWAY"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
   - `set_countdown(seconds: int)` — renders remaining seconds (`0–9` / `10`) + progress bar on the 8×13 LED Matrix during `CRASH_COUNTDOWN`
 - **MCU streams (`Bridge.notify`):**
   - `imu_sample(ax, ay, az, gx, gy, gz)` at **50 Hz** (`g`, `deg/s`) with non-blocking Qwiic (`Wire1`) reconnect on read failures.
@@ -112,7 +112,7 @@ flowchart TD
 | Member | Actual Role (per Git Logs) | Core Ownership & Delivered Work | Commits |
 | :--- | :--- | :--- | :--- |
 | **Kiên** | **A. Camera & Vision ML + Dashboard Layout & Telegram Throttle** | 4-model ONNX Runtime pipeline (`detector`, `face_landmark`, `eye_state`, `person`), `VisionService`, `eye_features.py`, `laptop_camera.py` (`:8070`), `pack_camera.py`, Tests 1–3 benchmarks & `results/`, plus 2-column dashboard layout, auto-start browser cam (`__DG_NO_AUTOCAM`), English UI, `"Focus"` display label & 60 s Telegram cooldown (`cfc7a85`) | `4` (`4d799f5`, `69abcfc`, `bf958d5`, `cfc7a85`) |
-| **Hùng** | **C. Core System, UNO Q Firmware & Light UI Overhaul** | Zephyr `sketch.ino` (50 Hz Modulino Qwiic + Bridge RPC + non-blocking 8×13 LED Matrix), initial `python/main.py`, `fusion.py`, `imu_model.py`, `deploy_unoq.ps1`, `feed_sensors.py`, initial 17 tests, plus light-theme dashboard & `/phone` UI overhaul and `has_state`/`sensor_fields` state tracking (`167e979`, `9c80bed`) | `5` on merged branch (`56f22ec`, `81c3de1`, `fe468ec`, `167e979`, `9c80bed`) + `2` on `origin/main` (`a73b790`, `04ef979`) |
+| **Hùng** | **C. Core System, UNO Q Firmware, Board Tests & Light UI** | Zephyr `sketch.ino` (50 Hz Modulino Qwiic + Bridge RPC + 8×13 LED Matrix incl. `LOOK_AWAY`), `python/main.py` (`VisionFpsMeter`, live `looking_away`), `fusion.py`, `imu_model.py`, `deploy_unoq.ps1`, `feed_sensors.py`, `record_imu.py`, `--rehearsal`, `test_driver_vision.py`, `test_main_camera.py`, plus light-theme dashboard & `/phone` UI overhaul and `has_state`/`sensor_fields` state tracking | `7` (`56f22ec`, `81c3de1`, `fe468ec`, `a73b790`, `04ef979`, `167e979`, `9c80bed`) |
 | **Hưng** | **B (Original: IMU) / Live Camera Preview, Phone GPS SOS & Browser Tests** | Dashboard live camera preview (`GET /api/camera/preview.jpg`, `MultiSourceCamera.preview_jpeg()`, browser camera picker), `/phone` GPS location sharing for Telegram SOS (`POST /api/sos/location`, session lock + TTL + Maps link), `tests/test_browser_camera.cjs` (4 Node tests) & `tests/test_main_camera.py` (`fc71591`, `90f35cf`), plus hardware props support | `2` (`fc71591`, `90f35cf`) |
 | **Thịnh** | **D + B. Product, Web UI/HTTPS, IMU Fusion, Deploy & Docs** | Stdlib `DriveGuardServer` (`:8080`), initial dashboard + 8×13 LED mirror, `/phone` Cancel UI + HTTPS camera (`:8443`, `MultiSourceCamera`), audio alarm, Telegram SOS + offline log, Mock Simulator, UNO Q deploy/sketch fixes, Modulino gravity-aligned IMU fusion & upright-stop pothole rejection, `phone.html` merge cleanup, `42` Python tests, `CONTRACTS.md`, `RESULTS_TABLE.md`, `PRESENTATION_SCRIPT.md` | `11+` (`574d80f` → `2bb8a28`, `d3c973d`, `1a9520a`, + docs/fix) |
 
@@ -138,7 +138,7 @@ flowchart TD
 - [x] Build zero-dependency `DriveGuardServer` (`:8080`), initial dashboard + live 8×13 LED Matrix mirror, `/phone` Cancel UI, browser audio alarm, Telegram SOS + offline `data/emergency_log.jsonl`, Mock Simulator.
 - [x] Add HTTPS `/phone` browser camera streaming (`:8443`, `tls.py`) and `MultiSourceCamera` auto-switching between phone & laptop (`:8070`), plus UNO Q capture normalization & `LOOK_AWAY` logging.
 - [x] Fix `deploy_unoq.ps1` first-deploy Stop-App crash, `sketch.yaml` library pins, `Arduino_Modulino.h`, and `requirements.txt`.
-- [x] Implement Modulino gravity-aligned IMU head-nod classifier (head-turn, head-shake, hard-brake, `<200 ms` glance filtering) and upright-stop pothole rejection; clean up `phone.html` post-merge duplicate cards; verify `42/42` Python tests + `4/4` Node browser tests.
+- [x] Implement Modulino gravity-aligned IMU head-nod classifier (head-turn, head-shake, hard-brake, `<200 ms` glance filtering) and upright-stop pothole rejection; clean up `phone.html` post-merge duplicate cards; unify `origin/main` + `feat/modulino-imu-fusion` with **75/75** automated tests passing.
 - [x] Sync `CONTRACTS.md`, `RESULTS_TABLE.md`, `member_role.md`, `README.md`, and `docs/PRESENTATION_SCRIPT.md`.
 - [ ] Update Canva slides, record 60-second backup demo video, and run 3 timed rehearsals (`5:00` pitch + `3:00` demo + `4:00` Q&A).
 
