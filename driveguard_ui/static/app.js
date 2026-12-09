@@ -443,6 +443,14 @@
     );
   }
 
+  function formatCameraSource(src) {
+    const s = String(src || "none").toLowerCase();
+    if (s === "phone") return "PHONE (WI-FI)";
+    if (s === "laptop") return "LAPTOP (USB)";
+    if (s === "usb") return "USB CAM";
+    return "STANDBY";
+  }
+
   function renderSnapshot(snap) {
     if (!snap) return;
     latestSnap = snap;
@@ -453,6 +461,7 @@
     const imu = snap.imu || {};
     const lookingAway = Boolean(vision.looking_away) && state === "ALERT";
     const visualState = lookingAway ? "LOOK_AWAY" : state;
+    const sourceText = formatCameraSource(snap.camera_source);
 
     latestState = state;
     applyBodyClasses(visualState);
@@ -477,6 +486,8 @@
     }
 
     setText("sidebar-alarm", snap.alarm_active ? "RINGING" : "STANDBY");
+    setText("sidebar-source", sourceText);
+    setText("diag-source", sourceText);
 
     const tgPill = document.getElementById("tg-status-pill");
     if (tgPill) {
@@ -590,7 +601,8 @@
       );
       setText("phone-note", snap.status_note || "");
       setText("phone-vision", vision.label || "alert");
-      setText("phone-gpeak", Number(imu.g_peak || 0).toFixed(2) + " G");
+      setText("phone-source", sourceText);
+      updatePhoneCameraHint(snap.https_port);
 
       const cdBox = document.getElementById("phone-countdown-box");
       const cancelBtn = document.getElementById("phone-cancel-btn");
@@ -604,6 +616,162 @@
       const pBar = document.getElementById("phone-countdown-bar");
       if (pBar) {
         pBar.style.width = Math.max(0, Math.min(100, (countdown / 10) * 100)) + "%";
+      }
+    }
+  }
+
+  // --- Phone Browser Camera Streaming (/phone -> POST /api/frame) ---
+  let phoneStream = null;
+  let phoneStreaming = false;
+  let phoneCanvas = null;
+  let phoneCtx = null;
+
+  function updatePhoneCameraHint(httpsPort) {
+    const hint = document.getElementById("phone-cam-hint");
+    if (!hint) return;
+    const isSecure =
+      window.isSecureContext ||
+      window.location.protocol === "https:" ||
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+    if (!isSecure && httpsPort) {
+      const httpsUrl =
+        "https://" + window.location.hostname + ":" + httpsPort + "/phone";
+      hint.innerHTML =
+        'Mobile browsers require HTTPS for camera access. Open <a class="inline-link" href="' +
+        httpsUrl +
+        '">' +
+        httpsUrl +
+        "</a> and accept the local certificate.";
+      hint.classList.remove("hidden");
+    } else if (!phoneStreaming) {
+      hint.classList.add("hidden");
+    }
+  }
+
+  function stopPhoneCamera() {
+    phoneStreaming = false;
+    if (phoneStream) {
+      phoneStream.getTracks().forEach(function (track) {
+        track.stop();
+      });
+      phoneStream = null;
+    }
+    const video = document.getElementById("phone-video");
+    const btn = document.getElementById("phone-cam-btn");
+    const status = document.getElementById("phone-cam-status");
+    if (video) {
+      video.srcObject = null;
+      video.classList.add("hidden");
+    }
+    if (btn) {
+      btn.textContent = "Start Phone Camera";
+      btn.className = "btn btn-primary btn-block";
+    }
+    if (status) {
+      status.textContent = "CAMERA OFF";
+      status.className = "pill";
+    }
+  }
+
+  async function pumpPhoneFrames() {
+    const video = document.getElementById("phone-video");
+    const status = document.getElementById("phone-cam-status");
+    if (!phoneCanvas) {
+      phoneCanvas = document.createElement("canvas");
+      phoneCanvas.width = 640;
+      phoneCanvas.height = 480;
+      phoneCtx = phoneCanvas.getContext("2d");
+    }
+    let sent = 0;
+    while (phoneStreaming && video) {
+      const started = performance.now();
+      if (video.readyState >= 2 && video.videoWidth > 0 && phoneCtx) {
+        phoneCtx.drawImage(video, 0, 0, 640, 480);
+        const blob = await new Promise(function (resolve) {
+          phoneCanvas.toBlob(resolve, "image/jpeg", 0.72);
+        });
+        if (blob && phoneStreaming) {
+          try {
+            const res = await fetch("/api/frame", {
+              method: "POST",
+              headers: {
+                "Content-Type": "image/jpeg",
+                "X-Camera-Source": "phone",
+              },
+              body: blob,
+            });
+            if (res.ok) {
+              sent += 1;
+              if (status) status.textContent = "LIVE · " + sent + "f";
+            }
+          } catch (_err) {
+            if (status) status.textContent = "RETRYING";
+          }
+        }
+      }
+      const elapsed = performance.now() - started;
+      const waitMs = Math.max(20, 125 - elapsed); // ~8 FPS cap
+      await new Promise(function (resolve) {
+        setTimeout(resolve, waitMs);
+      });
+    }
+  }
+
+  async function startPhoneCamera() {
+    armAudio();
+    const hint = document.getElementById("phone-cam-hint");
+    const video = document.getElementById("phone-video");
+    const btn = document.getElementById("phone-cam-btn");
+    const status = document.getElementById("phone-cam-status");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (hint) {
+        const httpsPort = (latestSnap && latestSnap.https_port) || 8443;
+        const httpsUrl =
+          "https://" + window.location.hostname + ":" + httpsPort + "/phone";
+        hint.innerHTML =
+          'Camera API blocked over plain HTTP. Open <a class="inline-link" href="' +
+          httpsUrl +
+          '">' +
+          httpsUrl +
+          "</a> and tap Continue.";
+        hint.classList.remove("hidden");
+      }
+      return;
+    }
+
+    try {
+      phoneStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+        },
+        audio: false,
+      });
+      if (video) {
+        video.srcObject = phoneStream;
+        video.classList.remove("hidden");
+        await video.play().catch(function () {});
+      }
+      phoneStreaming = true;
+      if (btn) {
+        btn.textContent = "Stop Phone Camera";
+        btn.className = "btn btn-danger btn-block";
+      }
+      if (status) {
+        status.textContent = "STREAMING";
+        status.className = "pill mode-CAR";
+      }
+      if (hint) hint.classList.add("hidden");
+      pumpPhoneFrames();
+    } catch (err) {
+      stopPhoneCamera();
+      if (hint) {
+        hint.textContent =
+          "Camera permission denied or unavailable (" + (err && err.message ? err.message : err) + ").";
+        hint.classList.remove("hidden");
       }
     }
   }
@@ -796,6 +964,18 @@
       clearLogBtn.addEventListener("click", function () {
         postJson("/api/logs/clear", {});
       });
+    }
+
+    const phoneCamBtn = document.getElementById("phone-cam-btn");
+    if (phoneCamBtn) {
+      phoneCamBtn.addEventListener("click", function () {
+        if (phoneStreaming) {
+          stopPhoneCamera();
+        } else {
+          startPhoneCamera();
+        }
+      });
+      window.addEventListener("pagehide", stopPhoneCamera);
     }
   }
 

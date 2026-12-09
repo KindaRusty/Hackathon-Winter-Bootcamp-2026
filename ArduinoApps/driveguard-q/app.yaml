@@ -4,5 +4,6 @@ icon: 🛡️
 ports:
   - 8070   # Laptop webcam WebSocket stream (camera/laptop_camera.py) -> Kiên's VisionService
   - 8080   # Web dashboard (/) + phone cancel UI (/phone)
+  - 8443   # HTTPS /phone camera stream + dashboard
   - 8071   # Sensor inbox: newline-delimited JSON from Vision (A) / IMU (B) / mock feeder
 bricks: []

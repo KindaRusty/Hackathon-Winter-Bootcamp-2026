@@ -26,7 +26,7 @@ import socketserver
 import sys
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
 # driveguard_ui lives at the repo root during development and is copied next to main.py on the board.
@@ -77,33 +77,125 @@ def _normalize_bgr_frame(frame: Any, is_rgb: bool = False) -> Any:
     return np.ascontiguousarray(arr)
 
 
-def start_camera(on_result: Any) -> Any:
-    """Start Kiên's (A) VisionService. Never raises: on any failure the app keeps running on IMU only.
+class MultiSourceCamera:
+    """Switches automatically between uploaded phone JPEGs and a primary capture source."""
 
-    DRIVEGUARD_CAMERA = ws (default on board: laptop webcam streamed to :8070 by camera/laptop_camera.py)
-                      | usb (USB webcam on the board) | laptop (cv2 webcam, laptop dev) | off
-    """
+    def __init__(
+        self,
+        primary_capture: Callable[[], Any] | None = None,
+        primary_name: str = "laptop",
+        phone_ttl_s: float = 2.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._primary_capture = primary_capture
+        self._primary_name = primary_name
+        self._phone_ttl_s = float(phone_ttl_s)
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._phone_frame: Any = None
+        self._phone_ts = -1e9
+        self._phone_source = "phone"
+        self._primary_ts = -1e9
+
+    def set_primary(self, primary_capture: Callable[[], Any] | None, primary_name: str = "laptop") -> None:
+        with self._lock:
+            self._primary_capture = primary_capture
+            self._primary_name = primary_name
+
+    def push_phone_jpeg(self, jpeg_bytes: bytes, source: str = "phone") -> bool:
+        import cv2
+        import numpy as np
+
+        arr = np.frombuffer(jpeg_bytes, dtype=np.uint8)
+        frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if frame is None:
+            return False
+        now = self._clock()
+        with self._lock:
+            self._phone_frame = frame
+            self._phone_ts = now
+            self._phone_source = source or "phone"
+        return True
+
+    def capture(self) -> Any:
+        now = self._clock()
+        with self._lock:
+            if now - self._phone_ts <= self._phone_ttl_s and self._phone_frame is not None:
+                frame = self._phone_frame
+                self._phone_frame = None
+                return frame
+            primary = self._primary_capture
+            primary_name = self._primary_name
+
+        if primary is not None:
+            frame = primary()
+            if frame is not None:
+                now_after = self._clock()
+                with self._lock:
+                    if now_after - self._phone_ts > self._phone_ttl_s:
+                        self._primary_ts = now_after
+                return frame
+        return None
+
+    @property
+    def active_source(self) -> str:
+        now = self._clock()
+        with self._lock:
+            if now - self._phone_ts <= self._phone_ttl_s:
+                return self._phone_source
+            if now - self._primary_ts <= self._phone_ttl_s:
+                return self._primary_name
+            return "none"
+
+
+def _open_primary_camera() -> tuple[Callable[[], Any] | None, str]:
+    """Open configured primary camera source (ws, usb, laptop, or off)."""
     source = os.environ.get("DRIVEGUARD_CAMERA", "ws" if ON_BOARD else "off").strip().lower()
     if source == "off":
-        return None
+        return None, "none"
     fps = int(os.environ.get("DRIVEGUARD_CAMERA_FPS", "15"))  # drop to 8 if the board is slow
     is_rgb = os.environ.get("DRIVEGUARD_CAMERA_RGB", "0") == "1"
+
+    if source in ("ws", "usb"):
+        from arduino.app_peripherals.camera import Camera  # type: ignore
+
+        cam = Camera("ws://0.0.0.0:8070" if source == "ws" else 0, resolution=(640, 480), fps=fps)
+        cam.start()
+        return (lambda: _normalize_bgr_frame(cam.capture(), is_rgb=is_rgb)), ("laptop" if source == "ws" else "usb")
+
+    import cv2
+
+    cap = cv2.VideoCapture(int(os.environ.get("DRIVEGUARD_CAMERA_INDEX", "0")))
+    return (lambda: (lambda ok_frame: ok_frame[1] if ok_frame[0] else None)(cap.read())), "laptop"
+
+
+def start_camera(on_result: Any, camera_mux: MultiSourceCamera | None = None) -> Any:
+    """Start Kiên's (A) VisionService backed by MultiSourceCamera (laptop + phone)."""
+    allow_phone = os.environ.get("DRIVEGUARD_PHONE_CAMERA", "1" if ON_BOARD else "0") == "1"
+    source = os.environ.get("DRIVEGUARD_CAMERA", "ws" if ON_BOARD else "off").strip().lower()
+    if source == "off" and not allow_phone:
+        return None
     try:
         from camera.driver_vision import VisionService
 
-        if source in ("ws", "usb"):
-            from arduino.app_peripherals.camera import Camera  # type: ignore
+        primary_capture: Callable[[], Any] | None = None
+        primary_name = "none"
+        if source != "off":
+            try:
+                primary_capture, primary_name = _open_primary_camera()
+            except Exception as exc:
+                log.warning("Primary camera source (%s) failed (%s) — phone camera still ready", source, exc)
 
-            cam = Camera("ws://0.0.0.0:8070" if source == "ws" else 0, resolution=(640, 480), fps=fps)
-            cam.start()
-            capture = lambda: _normalize_bgr_frame(cam.capture(), is_rgb=is_rgb)  # noqa: E731
+        if camera_mux is not None:
+            camera_mux.set_primary(primary_capture, primary_name)
+            capture_fn = camera_mux.capture
+        elif primary_capture is not None:
+            capture_fn = primary_capture
         else:
-            import cv2
+            return None
 
-            cap = cv2.VideoCapture(int(os.environ.get("DRIVEGUARD_CAMERA_INDEX", "0")))
-            capture = lambda: (lambda ok_frame: ok_frame[1] if ok_frame[0] else None)(cap.read())  # noqa: E731
-        service = VisionService(capture, on_result).start()
-        log.info("Camera started (source=%s, fps=%d)", source, fps)
+        service = VisionService(capture_fn, on_result).start()
+        log.info("Camera VisionService started (primary=%s, phone_inbox=%s)", primary_name, allow_phone)
         return service
     except Exception as exc:
         log.error("Camera failed to start (%s) — continuing in IMU-only mode", exc)
@@ -146,21 +238,29 @@ class McuLink:
 
 
 class DriveGuardApp:
-    def __init__(self, ui_port: int = 8080, inbox_port: int = 8071) -> None:
+    def __init__(
+        self,
+        ui_port: int = 8080,
+        inbox_port: int = 8071,
+        https_port: int | None = None,
+    ) -> None:
         self.cfg = FusionConfig.from_env()
         self.fusion = FusionEngine(self.cfg)
         self.classifier = load_classifier(self.cfg.impact_g)
         self.window = ImuWindow(self.classifier.window_samples, stride_samples=10)  # 200 ms @ 50 Hz
         self._window_lock = threading.Lock()
         self.mcu = McuLink()
+        self.camera_mux = MultiSourceCamera()
         self.ui = DriveGuardServer(
             host="0.0.0.0", port=ui_port,
+            https_port=https_port,
             on_cancel=self._on_cancel, on_state_change=self._on_ui_state,
+            on_frame=self._on_phone_frame,
         )
         self.inbox_port = inbox_port
         self._inbox: socketserver.ThreadingTCPServer | None = None
         self._last_push = 0.0
-        self._last_key: tuple[str, str, bool] | None = None
+        self._last_key: tuple[str, str, bool, str] | None = None
         self._pothole_until = 0.0
         self._pothole_note = ""
         self.helmet_tap_cancel = os.environ.get("DRIVEGUARD_HELMET_TAP_CANCEL", "0") == "1"
@@ -175,11 +275,14 @@ class DriveGuardApp:
         self._start_inbox()
         if ON_BOARD:
             Bridge.provide("imu_sample", self.handle_imu_sample)
-        self.vision = start_camera(self._on_camera_result)
+        self.vision = start_camera(self._on_camera_result, camera_mux=self.camera_mux)
         self.mcu.set_led_state(self.fusion.state)
-        log.info("DriveGuard Q up | dashboard :%d | sensor inbox :%d | board=%s | imu model=%s | camera=%s",
-                 self.ui.actual_port, self.inbox_port, ON_BOARD, type(self.classifier).__name__,
-                 "on" if self.vision else "off (inbox / IMU only)")
+        log.info("DriveGuard Q up | dashboard :%d (https=%s) | sensor inbox :%d | board=%s | imu model=%s | camera=%s",
+                 self.ui.actual_port, self.ui.actual_https_port, self.inbox_port, ON_BOARD,
+                 type(self.classifier).__name__, "on" if self.vision else "off (inbox / IMU only)")
+
+    def _on_phone_frame(self, jpeg_bytes: bytes, source: str) -> None:
+        self.camera_mux.push_phone_jpeg(jpeg_bytes, source=source)
 
     def _on_camera_result(self, message: dict[str, Any], events: Any) -> None:
         # Runs on Kiên's camera thread; FusionEngine locks internally.
@@ -286,13 +389,14 @@ class DriveGuardApp:
 
         with self._look_away_lock:
             looking_away = now < self._look_away_until and snap["state"] == "ALERT"
+        cam_source = self.camera_mux.active_source
 
-        key = (snap["state"], snap["mode"], looking_away)
+        key = (snap["state"], snap["mode"], looking_away, cam_source)
         if key == self._last_key and now - self._last_push < PUSH_INTERVAL_S:
             return
         if key != self._last_key:
-            log.info("State -> %s (mode %s, look_away=%s)", *key)
-        payload = {**snap, "vision": dict(snap["vision"])}
+            log.info("State -> %s (mode %s, look_away=%s, src=%s)", *key)
+        payload = {**snap, "camera_source": cam_source, "vision": dict(snap["vision"])}
         payload["vision"]["looking_away"] = looking_away
         if now < self._pothole_until:
             payload.update({"pothole_rejected": True, "status_note": self._pothole_note})
@@ -315,9 +419,11 @@ def main() -> None:
             load_dotenv(env_dir / ".env")
             break
 
+    https_raw = int(os.environ.get("DRIVEGUARD_HTTPS_PORT", "8443"))
     app = DriveGuardApp(
         ui_port=int(os.environ.get("DRIVEGUARD_PORT", "8080")),
         inbox_port=int(os.environ.get("DRIVEGUARD_INBOX_PORT", "8071")),
+        https_port=https_raw if https_raw > 0 else None,
     )
     app.start()
     if ON_BOARD:

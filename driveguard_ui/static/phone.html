@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q — Driver Cancel UI</title>
+  <title>DriveGuard Q — Phone Camera &amp; Cancel UI</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body class="state-ALERT" data-page="phone">
@@ -21,6 +21,18 @@
         <button id="audio-btn" class="btn" type="button">Arm Audio</button>
       </div>
     </header>
+
+    <section class="card phone-cam-card">
+      <div class="card-header" style="margin-bottom: 0;">
+        <span class="card-kicker">Phone Camera Stream</span>
+        <span id="phone-cam-status" class="pill">CAMERA OFF</span>
+      </div>
+      <video id="phone-video" class="phone-video hidden" playsinline muted autoplay></video>
+      <button id="phone-cam-btn" class="btn btn-primary btn-block" type="button">
+        Start Phone Camera
+      </button>
+      <div id="phone-cam-hint" class="phone-hint hidden"></div>
+    </section>
 
     <section class="card phone-status-box">
       <div id="phone-kicker" class="card-kicker">Driver Safety Status</div>
@@ -46,7 +58,7 @@
     <footer class="card" style="padding: 14px 16px; display: grid; gap: 12px;">
       <div class="kv-list" style="grid-template-columns: 1fr 1fr;">
         <div class="kv-item"><span>Vision</span><span id="phone-vision">alert</span></div>
-        <div class="kv-item"><span>IMU Peak</span><span id="phone-gpeak" class="tabular">1.02 G</span></div>
+        <div class="kv-item"><span>Source</span><span id="phone-source">STANDBY</span></div>
       </div>
       <div class="inset-banner" style="padding: 10px 12px;">
         <span id="tg-status-pill" class="status-badge muted">OFFLINE LOG ONLY</span>

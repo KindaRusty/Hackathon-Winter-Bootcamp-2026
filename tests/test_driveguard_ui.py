@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import ssl
 import sys
 import tempfile
 import time
@@ -223,6 +224,108 @@ class DriveGuardUITests(unittest.TestCase):
             bgr = mod._normalize_bgr_frame(rgb, is_rgb=True)
             self.assertEqual(int(bgr[0, 0, 2]), 255)
             self.assertEqual(int(bgr[0, 0, 0]), 0)
+
+    def test_9_frame_upload_and_https_server(self) -> None:
+        received: list[tuple[bytes, str]] = []
+        cert_dir = Path(self._tmpdir.name) / "certs"
+        tls_server = DriveGuardServer(
+            host="127.0.0.1",
+            port=0,
+            https_port=0,
+            cert_dir=cert_dir,
+            notifier=self.notifier,
+            on_frame=lambda data, src: received.append((data, src)),
+        )
+        tls_server.start(background=True)
+        try:
+            self.assertIsNotNone(tls_server.actual_https_port)
+            fake_jpeg = b"\xff\xd8\xff\xe0MOCKJPEG\xff\xd9"
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{tls_server.actual_port}/api/frame",
+                data=fake_jpeg,
+                headers={"Content-Type": "image/jpeg", "X-Camera-Source": "phone"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(body["ok"])
+                self.assertEqual(body["bytes"], len(fake_jpeg))
+                self.assertEqual(body["source"], "phone")
+            self.assertEqual(received, [(fake_jpeg, "phone")])
+
+            # Empty frame rejected with 400
+            empty_req = urllib.request.Request(
+                f"http://127.0.0.1:{tls_server.actual_port}/api/frame",
+                data=b"",
+                headers={"Content-Type": "image/jpeg"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(empty_req, timeout=3.0)
+            self.assertEqual(ctx.exception.code, 400)
+
+            # HTTPS GET /api/state works over self-signed cert
+            ctx_tls = ssl._create_unverified_context()
+            https_url = f"https://127.0.0.1:{tls_server.actual_https_port}/api/state"
+            with urllib.request.urlopen(https_url, context=ctx_tls, timeout=3.0) as resp:
+                self.assertEqual(resp.status, 200)
+                snap = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(snap["https_port"], tls_server.actual_https_port)
+        finally:
+            tls_server.stop()
+
+    def test_10_multisource_camera_auto_switch(self) -> None:
+        if importlib.util.find_spec("cv2") is None or importlib.util.find_spec("numpy") is None:
+            self.skipTest("cv2/numpy required for JPEG decode test")
+        import cv2
+        import numpy as np
+
+        main_path = (
+            Path(__file__).resolve().parent.parent
+            / "ArduinoApps"
+            / "driveguard-q"
+            / "python"
+            / "main.py"
+        )
+        spec = importlib.util.spec_from_file_location("driveguard_q_main_mux", main_path)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec is not None and spec.loader is not None
+        spec.loader.exec_module(mod)
+
+        now = [100.0]
+        laptop_frame = np.full((8, 8, 3), 10, dtype=np.uint8)
+        phone_raw = np.full((8, 8, 3), 200, dtype=np.uint8)
+        ok, buf = cv2.imencode(".jpg", phone_raw)
+        self.assertTrue(ok)
+        phone_jpeg = buf.tobytes()
+
+        mux = mod.MultiSourceCamera(
+            primary_capture=lambda: laptop_frame,
+            primary_name="laptop",
+            phone_ttl_s=2.0,
+            clock=lambda: now[0],
+        )
+
+        # Primary laptop active when no phone frame pushed
+        f1 = mux.capture()
+        self.assertIsNotNone(f1)
+        self.assertEqual(mux.active_source, "laptop")
+        self.assertEqual(int(f1[0, 0, 0]), 10)
+
+        # Phone frame overrides laptop immediately
+        self.assertTrue(mux.push_phone_jpeg(phone_jpeg, source="phone"))
+        f2 = mux.capture()
+        self.assertIsNotNone(f2)
+        self.assertEqual(mux.active_source, "phone")
+        self.assertGreater(int(f2[0, 0, 0]), 150)
+
+        # After phone TTL expires, reverts cleanly to laptop
+        now[0] += 2.5
+        f3 = mux.capture()
+        self.assertIsNotNone(f3)
+        self.assertEqual(mux.active_source, "laptop")
+        self.assertEqual(int(f3[0, 0, 0]), 10)
 
 
 if __name__ == "__main__":

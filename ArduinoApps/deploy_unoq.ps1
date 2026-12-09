@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   DriveGuard Q — one-command UNO Q deploy for Hùng (C), the single deployment owner.
 
@@ -36,7 +36,7 @@ $ErrorActionPreference = 'Stop'
 $AppName    = 'driveguard-q'
 $RemoteRoot = '/home/arduino/ArduinoApps'
 $RemoteApp  = "$RemoteRoot/$AppName"
-$Ports      = @(8080, 8071, 8070)   # dashboard+phone UI, sensor inbox, webcam stream
+$Ports      = @(8080, 8071, 8070, 8443)   # dashboard+phone UI, sensor inbox, webcam stream, HTTPS phone cam
 
 $AppsDir  = $PSScriptRoot
 $RepoRoot = Split-Path $AppsDir -Parent
@@ -114,6 +114,7 @@ function Set-Forwards {
     foreach ($p in $Ports) { Invoke-Adb forward "tcp:$p" "tcp:$p" }
     Write-Host '  Dashboard : http://localhost:8080/' -ForegroundColor Green
     Write-Host '  Phone UI  : http://localhost:8080/phone' -ForegroundColor Green
+    Write-Host '  Phone Cam : https://localhost:8443/phone (or https://<UNOQ_IP>:8443/phone)' -ForegroundColor Green
     Write-Host '  Sensor in : tcp://localhost:8071 (Kiên vision JSON / feed_sensors.py)' -ForegroundColor Green
 }
 

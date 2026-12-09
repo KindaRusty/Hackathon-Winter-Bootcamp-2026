@@ -49,17 +49,26 @@ def main() -> None:
         type=int,
         default=int(os.environ.get("DRIVEGUARD_PORT", "8080")),
     )
+    parser.add_argument(
+        "--https-port",
+        type=int,
+        default=int(os.environ.get("DRIVEGUARD_HTTPS_PORT", "8443")),
+        help="HTTPS port for mobile browser camera access (0 to disable)",
+    )
     args = parser.parse_args()
 
-    server = DriveGuardServer(host=args.host, port=args.port)
+    https_port = args.https_port if args.https_port > 0 else None
+    server = DriveGuardServer(host=args.host, port=args.port, https_port=https_port)
     server.start(background=True)
 
     lan_ip = detect_lan_ip()
     tg_status = "CONFIGURED" if server.notifier.is_telegram_configured() else "OFFLINE-ONLY (no env keys)"
-    print(f"DriveGuard Q UI running on port {server.actual_port}")
-    print(f"  Stage Dashboard : http://localhost:{server.actual_port}/")
-    print(f"  Phone Cancel UI : http://{lan_ip}:{server.actual_port}/phone")
-    print(f"  Telegram Alert  : {tg_status}")
+    print(f"DriveGuard Q UI running on HTTP :{server.actual_port}")
+    print(f"  Stage Dashboard     : http://localhost:{server.actual_port}/")
+    print(f"  Phone UI (HTTP)     : http://{lan_ip}:{server.actual_port}/phone")
+    if server.actual_https_port is not None:
+        print(f"  Phone Camera (HTTPS): https://{lan_ip}:{server.actual_https_port}/phone")
+    print(f"  Telegram Alert      : {tg_status}")
     print("Press Ctrl+C to stop.")
 
     try:

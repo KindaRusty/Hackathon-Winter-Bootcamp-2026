@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from collections import deque
 from datetime import datetime
 from http import HTTPStatus
@@ -9,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 from pathlib import Path
+import ssl
 import threading
 import time
 from typing import Any, Callable
@@ -16,6 +19,7 @@ from urllib.parse import urlparse
 import uuid
 
 from .notifier import SOSNotifier, UTC_PLUS_7
+from .tls import ensure_self_signed_cert
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -33,6 +37,7 @@ def _default_state() -> dict[str, Any]:
         "countdown": 10,
         "alarm_active": False,
         "pothole_rejected": False,
+        "camera_source": "none",
         "status_note": "System ready — Car Mode active",
         "vision": {
             "label": "alert",
@@ -62,6 +67,9 @@ class DriveGuardServer:
         on_cancel: Callable[[str], None] | None = None,
         on_state_change: Callable[[dict[str, Any]], None] | None = None,
         tick_interval: float = 1.0,
+        https_port: int | None = None,
+        cert_dir: Path | str | None = None,
+        on_frame: Callable[[bytes, str], None] | None = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -69,6 +77,9 @@ class DriveGuardServer:
         self.on_cancel = on_cancel
         self.on_state_change = on_state_change
         self.tick_interval = max(0.01, float(tick_interval))
+        self.https_port = https_port
+        self.cert_dir = cert_dir
+        self.on_frame = on_frame
 
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
@@ -88,6 +99,8 @@ class DriveGuardServer:
         self._stop_event = threading.Event()
         self._httpd: ThreadingHTTPServer | None = None
         self._server_thread: threading.Thread | None = None
+        self._httpsd: ThreadingHTTPServer | None = None
+        self._https_thread: threading.Thread | None = None
 
     @property
     def actual_port(self) -> int:
@@ -95,6 +108,13 @@ class DriveGuardServer:
         if self._httpd is not None:
             return int(self._httpd.server_address[1])
         return self.port
+
+    @property
+    def actual_https_port(self) -> int | None:
+        """Return the bound HTTPS port if TLS server is running, else None."""
+        if self._httpsd is not None:
+            return int(self._httpsd.server_address[1])
+        return None
 
     @property
     def state(self) -> dict[str, Any]:
@@ -118,6 +138,7 @@ class DriveGuardServer:
         current["telegram_configured"] = self.notifier.is_telegram_configured()
         current["emergency_log"] = self.notifier.log.read_recent(limit=20)
         current["camera_events"] = camera_events
+        current["https_port"] = self.actual_https_port
         return current
 
     def _notify_listeners_locked(self) -> dict[str, Any]:
@@ -220,6 +241,9 @@ class DriveGuardServer:
                 )
             )
             pothole_rejected = bool(payload.get("pothole_rejected", False))
+            camera_source = str(
+                payload.get("camera_source", self._state.get("camera_source", "none"))
+            )
             default_note = (
                 "Driver looking away — distraction alert"
                 if new_state == "ALERT" and looking_away
@@ -235,6 +259,7 @@ class DriveGuardServer:
                     "countdown": countdown,
                     "alarm_active": alarm_active,
                     "pothole_rejected": pothole_rejected,
+                    "camera_source": camera_source,
                     "status_note": status_note,
                     "vision": vision,
                     "imu": imu,
@@ -679,7 +704,7 @@ class DriveGuardServer:
         raise ValueError(f"Unknown scenario: {scenario!r}")
 
     def start(self, background: bool = True) -> None:
-        """Start the HTTP/SSE server."""
+        """Start the HTTP/SSE server (and optional HTTPS server for phone camera)."""
         if self._httpd is not None:
             return
 
@@ -688,6 +713,27 @@ class DriveGuardServer:
         ThreadingHTTPServer.allow_reuse_address = True
         self._httpd = ThreadingHTTPServer((self.host, self.port), handler_cls)
         self._httpd.daemon_threads = True
+
+        if self.https_port is not None:
+            certs = ensure_self_signed_cert(cert_dir=self.cert_dir)
+            if certs is not None:
+                cert_path, key_path = certs
+                try:
+                    httpsd = ThreadingHTTPServer((self.host, self.https_port), handler_cls)
+                    httpsd.daemon_threads = True
+                    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    ctx.load_cert_chain(certfile=str(cert_path), keyfile=str(key_path))
+                    httpsd.socket = ctx.wrap_socket(httpsd.socket, server_side=True)
+                    self._httpsd = httpsd
+                    self._https_thread = threading.Thread(
+                        target=self._httpsd.serve_forever,
+                        kwargs={"poll_interval": 0.25},
+                        daemon=True,
+                    )
+                    self._https_thread.start()
+                except Exception:
+                    self._httpsd = None
+                    self._https_thread = None
 
         if background:
             self._server_thread = threading.Thread(
@@ -700,26 +746,29 @@ class DriveGuardServer:
             self._httpd.serve_forever(poll_interval=0.25)
 
     def stop(self) -> None:
-        """Shut down the HTTP/SSE server and any active countdown tickers."""
+        """Shut down HTTP/HTTPS servers and any active countdown tickers."""
         self._stop_event.set()
         with self._lock:
             self._countdown_gen += 1
             self._cond.notify_all()
 
-        if self._httpd is not None:
-            try:
-                self._httpd.shutdown()
-            except Exception:
-                pass
-            try:
-                self._httpd.server_close()
-            except Exception:
-                pass
-            self._httpd = None
+        for srv_attr, thr_attr in (("_httpd", "_server_thread"), ("_httpsd", "_https_thread")):
+            srv = getattr(self, srv_attr)
+            if srv is not None:
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+                try:
+                    srv.server_close()
+                except Exception:
+                    pass
+                setattr(self, srv_attr, None)
 
-        if self._server_thread is not None:
-            self._server_thread.join(timeout=2.0)
-            self._server_thread = None
+            thr = getattr(self, thr_attr)
+            if thr is not None:
+                thr.join(timeout=2.0)
+                setattr(self, thr_attr, None)
 
     def _build_handler(self) -> type[BaseHTTPRequestHandler]:
         parent = self
@@ -811,6 +860,10 @@ class DriveGuardServer:
                 parsed = urlparse(self.path)
                 path = parsed.path
 
+                if path == "/api/frame":
+                    self._handle_frame_upload()
+                    return
+
                 try:
                     body = self._read_json_body()
                     if path == "/api/state":
@@ -843,6 +896,48 @@ class DriveGuardServer:
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+            def _handle_frame_upload(self) -> None:
+                length_raw = self.headers.get("Content-Length", "0")
+                try:
+                    length = int(length_raw)
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
+                    return
+                if length <= 0:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Empty frame body"})
+                    return
+                if length > 2_000_000:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Frame too large"})
+                    return
+
+                raw = self.rfile.read(length)
+                ctype = self.headers.get("Content-Type", "").lower()
+                if ctype.startswith("application/json"):
+                    try:
+                        data = json.loads(raw.decode("utf-8"))
+                        jpeg_bytes = base64.b64decode(data["jpeg_b64"], validate=True)
+                    except (KeyError, ValueError, TypeError, UnicodeDecodeError, binascii.Error):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON frame payload"})
+                        return
+                else:
+                    jpeg_bytes = raw
+
+                if not jpeg_bytes:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Empty JPEG bytes"})
+                    return
+
+                source = str(self.headers.get("X-Camera-Source", "phone")).strip() or "phone"
+                if parent.on_frame is not None:
+                    try:
+                        parent.on_frame(jpeg_bytes, source)
+                    except Exception:
+                        pass
+
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"ok": True, "bytes": len(jpeg_bytes), "source": source},
+                )
 
             def _handle_sse(self) -> None:
                 self.send_response(HTTPStatus.OK)
