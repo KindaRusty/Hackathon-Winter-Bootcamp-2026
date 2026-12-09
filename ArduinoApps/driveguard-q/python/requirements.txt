@@ -1,5 +1,3 @@
-# Kiên's camera (camera/driver_vision.py, ONNX backend)
+# Kiên's camera (camera/driver_vision.py, ONNX backend) — cv2 & numpy are preinstalled in the UNO Q image.
 onnxruntime
-numpy
-opencv-python-headless
 # When Hưng's .eim arrives (DRIVEGUARD_IMU_EIM), also add: edge_impulse_linux

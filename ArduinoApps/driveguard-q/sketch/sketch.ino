@@ -10,9 +10,9 @@
 //   3. Render the LED Matrix non-blockingly so IMU polling never stalls.
 //      RPC handlers only store state; loop() does all I2C + drawing.
 
+#include <Arduino_Modulino.h>
 #include <Arduino_RouterBridge.h>
 #include <Arduino_LED_Matrix.h>
-#include <Modulino.h>
 
 // ---------------------------------------------------------------- config
 static const uint32_t SAMPLE_PERIOD_MS = 20;   // 50 Hz IMU stream
