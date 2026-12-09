@@ -75,9 +75,9 @@ class DriveGuardUITests(unittest.TestCase):
     def test_2_http_pages_static_and_state_schema(self) -> None:
         for path, needle in [
             ("/", "DriveGuard Q"),
-            ("/phone", "I'M OK — CANCEL SOS"),
+            ("/phone", "Tôi ổn · Hủy SOS"),
             ("/static/app.js", "EventSource"),
-            ("/static/styles.css", "--accent"),
+            ("/static/styles.css", "--forest-ink"),
         ]:
             status, body = self._get(path)
             self.assertEqual(status, 200)
@@ -89,6 +89,18 @@ class DriveGuardUITests(unittest.TestCase):
         for key in ("state", "mode", "led_state", "countdown", "vision", "imu", "emergency_log"):
             self.assertIn(key, snap)
         self.assertFalse(snap["telegram_configured"])
+
+    def test_ui_distinguishes_sensor_reports_from_startup_defaults(self) -> None:
+        initial = self.server.get_snapshot()
+        self.assertFalse(initial["has_state"])
+        self.assertEqual(initial["sensor_fields"], {"vision": [], "imu": []})
+
+        partial = self.server.update_state({"state": "ALERT", "vision": {"confidence": 0.0}})
+        self.assertTrue(partial["has_state"])
+        self.assertEqual(partial["sensor_fields"], {"vision": ["confidence"], "imu": []})
+        self.server.update_state({"imu": {"connected": True, "g_live": 0.0}})
+        offline = self.server.update_state({"imu": {"connected": False}})
+        self.assertEqual(offline["sensor_fields"]["imu"], ["connected"])
 
     def test_3_static_path_traversal_blocked(self) -> None:
         with self.assertRaises(urllib.error.HTTPError) as ctx:
@@ -330,7 +342,7 @@ class DriveGuardUITests(unittest.TestCase):
     def test_11_imu_events_and_full_fusion_ui(self) -> None:
         status, html = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("view-full", html)
+        self.assertIn('name="scope" value="fusion" checked', html)
         self.assertIn('id="imu-card"', html)
 
         _, snap = self._post_json("/api/mock/scenario", {"scenario": "ninja_drowsy"})

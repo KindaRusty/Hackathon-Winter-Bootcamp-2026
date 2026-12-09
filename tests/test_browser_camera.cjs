@@ -36,7 +36,8 @@ function dashboard(openCamera) {
     Option: function (text, value) { Object.assign(this, { text, value }); },
     EventSource: class { constructor() { events = this; } },
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
-    AbortController, AbortSignal, performance, setTimeout: (...args) => setTimeout(...args).unref(),
+    AbortController, AbortSignal, performance, clearTimeout,
+    setTimeout: (...args) => setTimeout(...args).unref(),
     fetch: async (url, options) => {
       if (url === "/api/frame") uploads.push(options.headers["X-Camera-Source"]);
       return { ok: url !== "/api/state", blob: async () => ({}) };
@@ -51,7 +52,7 @@ function dashboard(openCamera) {
 }
 
 test("reports camera permission denial and a blocked camera distinctly", async () => {
-  for (const [name, expected] of [["NotAllowedError", "Permission denied"], ["NotReadableError", "Camera unavailable"]]) {
+  for (const [name, expected] of [["NotAllowedError", "bị từ chối"], ["NotReadableError", "chưa khả dụng"]]) {
     const ui = dashboard(async () => { throw Object.assign(new Error(), { name }); });
     await ui.click("camera-check-btn");
     assert.match(ui.elements["camera-preview-status"].textContent, new RegExp(expected));

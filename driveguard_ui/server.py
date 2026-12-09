@@ -92,6 +92,11 @@ class DriveGuardServer:
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._state: dict[str, Any] = _default_state()
+        # Keep legacy defaults for the fusion engine. The UI presents only fields
+        # supplied by a producer (including the simulator).
+        self._sensor_fields: dict[str, set[str]] = {"vision": set(), "imu": set()}
+        self._has_state = False
+        self._countdown_total = 10
         self._previous_safe_state = "ALERT"
         self._countdown_gen = 0
         self._sos_dispatched = False
@@ -140,6 +145,9 @@ class DriveGuardServer:
         with self._lock:
             current = {
                 **self._state,
+                "has_state": self._has_state,
+                "sensor_fields": {k: sorted(v) for k, v in self._sensor_fields.items()},
+                "countdown_total": self._countdown_total,
                 "vision": dict(self._state["vision"]),
                 "imu": dict(self._state["imu"]),
             }
@@ -261,6 +269,11 @@ class DriveGuardServer:
             status_note = str(payload.get("status_note", default_note))
 
             was_pothole = bool(self._state.get("pothole_rejected", False))
+            self._record_sensor_fields_locked(payload)
+            if "state" in payload:
+                self._has_state = True
+            if new_state == "CRASH_COUNTDOWN" and self._state["state"] != new_state:
+                self._countdown_total = countdown
             self._state.update(
                 {
                     "state": new_state,
@@ -315,8 +328,21 @@ class DriveGuardServer:
         self._emit_state_callback(state_copy)
         return self.get_snapshot()
 
+    def _record_sensor_fields_locked(self, payload: dict[str, Any]) -> None:
+        for sensor, fields in self._sensor_fields.items():
+            values = payload.get(sensor)
+            if isinstance(values, dict):
+                if sensor == "vision" and payload.get("camera_source") == "none":
+                    fields.clear()
+                elif sensor == "imu" and values.get("connected") is False:
+                    fields.clear()
+                    fields.add("connected")
+                else:
+                    fields.update(values)
+
     def _merge_sensor_fields(self, payload: dict[str, Any]) -> None:
         with self._lock:
+            self._record_sensor_fields_locked(payload)
             if isinstance(payload.get("vision"), dict):
                 self._state["vision"].update(payload["vision"])
             if isinstance(payload.get("imu"), dict):
@@ -350,6 +376,9 @@ class DriveGuardServer:
         interval = float(tick_interval) if tick_interval is not None else self.tick_interval
 
         with self._lock:
+            self._has_state = True
+            self._countdown_total = total_seconds
+            self._sensor_fields["imu"].update(("label", "g_peak", "post_impact_still"))
             if self._state["state"] in {"PARKED", "ALERT", "NINJA_IMU"}:
                 self._previous_safe_state = self._state["state"]
             elif self._state["state"] == "DROWSY":
@@ -474,6 +503,10 @@ class DriveGuardServer:
             imu["label"] = "idle_parked" if restore_state == "PARKED" else "normal_ride"
             imu["post_impact_still"] = False
             imu["g_peak"] = 1.02
+            # The reset values above are internal defaults, not new measurements.
+            self._sensor_fields["imu"].difference_update(
+                ("label", "g_peak", "post_impact_still", "confidence")
+            )
 
             self._state.update(
                 {
@@ -666,7 +699,7 @@ class DriveGuardServer:
                     "state": "ALERT",
                     "mode": "CAR",
                     "countdown": 10,
-                    "vision": {"label": "alert", "confidence": 0.97, "low_light": False},
+                    "vision": {"label": "alert", "confidence": 0.97, "low_light": False, "looking_away": False},
                     "imu": {"label": "normal_ride", "confidence": 0.94, "g_peak": 1.01, "post_impact_still": False},
                     "status_note": "Act 1: Car Mode — Driver alert & eyes open",
                 }

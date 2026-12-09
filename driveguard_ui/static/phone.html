@@ -1,73 +1,43 @@
-<!DOCTYPE html>
-<html lang="en">
+﻿<!doctype html>
+<html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q — Phone Camera &amp; Cancel UI</title>
+  <title>DriveGuard Q · Màn hình điện thoại</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body class="state-ALERT" data-page="phone">
-  <div class="phone-shell">
-    <header class="card" style="padding: 14px 16px;">
-      <div class="card-header" style="margin-bottom: 10px;">
-        <strong>DriveGuard Q</strong>
-        <span id="conn-pill" class="pill">CONNECTING</span>
-      </div>
-      <div class="toolbar" style="justify-content: space-between;">
-        <span id="mode-pill" class="pill mode-CAR">
-          <span class="pill-dot"></span>
-          <span id="mode-text">CAR MODE</span>
-        </span>
-        <button id="audio-btn" class="btn" type="button">Arm Audio</button>
-      </div>
-    </header>
-
-    <section class="card phone-cam-card">
-      <div class="card-header" style="margin-bottom: 0;">
-        <span class="card-kicker">Phone Camera Stream</span>
-        <span id="phone-cam-status" class="pill">CAMERA OFF</span>
-      </div>
-      <video id="phone-video" class="phone-video hidden" playsinline muted autoplay></video>
-      <button id="phone-cam-btn" class="btn btn-primary btn-block" type="button">
-        Start Phone Camera
-      </button>
-      <div id="phone-cam-hint" class="phone-hint hidden"></div>
-    </section>
-
-    <section class="card phone-status-box">
-      <div id="phone-kicker" class="card-kicker">Driver Safety Status</div>
-      <h1 id="phone-state" class="hero-state hero-state-accent" style="font-size: 2.3rem;">ALERT</h1>
-      <p id="phone-note" class="hero-note">Monitoring active</p>
-
-      <div id="phone-countdown-box" class="hidden" style="display: grid; gap: 12px;">
-        <div id="phone-countdown-num" class="countdown-num">10</div>
-        <div class="bar-track" style="height: 12px; margin-bottom: 0;">
-          <div id="phone-countdown-bar" class="bar-fill" style="width: 100%; background: #ef4444;"></div>
+<body data-page="phone">
+  <header class="mast"><div class="mast-inner">
+    <a class="brand" href="/"><i aria-hidden="true"></i>DriveGuard Q</a>
+    <a class="phone-link" href="/">Tổng quan <span aria-hidden="true">↗</span></a>
+  </div></header>
+  <main class="handset">
+    <section class="card safety" aria-labelledby="hero-state">
+      <div class="card-line"><p class="eyebrow">Trạng thái tài xế</p><span id="state-badge" class="badge">Chờ dữ liệu</span></div>
+      <div class="readout"><h1 id="hero-state" role="status">Chờ tín hiệu</h1>
+        <div id="phone-countdown-box" class="hidden">
+          <div class="seconds"><strong id="phone-countdown-num">—</strong> giây</div>
+          <progress id="phone-countdown-bar" max="10" aria-label="Thời gian còn lại" hidden></progress>
+          <button id="phone-cancel-btn" class="urgent">Tôi ổn · Hủy SOS</button>
         </div>
+        <button id="reset-btn" class="urgent hidden">Đặt lại sau SOS</button>
+        <p id="hero-note">Chưa có dữ liệu từ hệ thống giám sát.</p>
       </div>
-
-      <button id="phone-cancel-btn" class="btn btn-cancel-huge hidden" type="button">
-        I'M OK — CANCEL SOS
-      </button>
-
-      <button id="phone-reset-btn" class="btn hidden" type="button">
-        Reset After SOS (Demo)
-      </button>
+      <p class="connection-note hidden" role="status"></p><p class="action-error" role="alert"></p>
+      <div class="card-line ruled"><button id="audio-btn" class="solid" aria-pressed="false">Bật âm báo</button><span id="conn-pill" role="status">Đang kết nối</span></div>
     </section>
-
-    <footer class="card" style="padding: 14px 16px; display: grid; gap: 12px;">
-      <div class="kv-list" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-        <div class="kv-item"><span>Vision</span><span id="phone-vision">alert</span></div>
-        <div class="kv-item"><span>IMU</span><span id="phone-imu">standby</span></div>
-        <div class="kv-item"><span>Source</span><span id="phone-source">STANDBY</span></div>
-      </div>
-      <div class="inset-banner" style="padding: 10px 12px;">
-        <span id="tg-status-pill" class="status-badge muted">OFFLINE LOG ONLY</span>
-        <a class="btn" href="/">Full Dashboard</a>
-      </div>
-    </footer>
-  </div>
-
+    <section class="card"><div class="card-line"><h2>Camera điện thoại</h2><span id="phone-cam-status" class="badge">Đã tắt</span></div>
+      <video id="phone-video" class="hidden" aria-label="Camera điện thoại" playsinline muted autoplay></video>
+      <button id="phone-cam-btn" class="camera-toggle">Bật camera</button><p id="phone-cam-hint" role="status" class="hidden"></p>
+    </section>
+    <section class="card"><h2>Tín hiệu thiết bị</h2>
+      <dl class="facts"><div><dt>Chế độ</dt><dd id="mode-text">—</dd></div>
+        <div><dt>Vision</dt><dd id="vision-label">Chưa có dữ liệu</dd></div>
+        <div><dt>IMU</dt><dd id="imu-label">Chưa có dữ liệu</dd></div>
+        <div><dt>Nguồn camera</dt><dd id="diag-source">—</dd></div>
+        <div><dt>Thông báo SOS</dt><dd id="tg-status-pill">—</dd></div></dl>
+    </section>
+  </main>
   <script src="/static/app.js"></script>
 </body>
 </html>
