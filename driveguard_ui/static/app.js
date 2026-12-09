@@ -1018,6 +1018,121 @@
     }
   }
 
+  function bindPhoneLocation() {
+    const button = document.getElementById("phone-location-btn");
+    if (!button) return;
+    const status = document.getElementById("phone-location-status");
+    const details = document.getElementById("phone-location-details");
+    const coordinates = document.getElementById("phone-location-coordinates");
+    const map = document.getElementById("phone-location-map");
+    let session = null;
+    let retry = null;
+    let expires = null;
+
+    function showStatus(message) {
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function hideLocation() {
+      clearTimeout(expires);
+      details.hidden = true;
+      coordinates.textContent = "";
+      map.removeAttribute("href");
+    }
+
+    function showLocation(position, remaining) {
+      hideLocation();
+      if (!(remaining > 0)) {
+        showStatus("Location expired. Waiting for a new fix.");
+        return;
+      }
+      const { latitude, longitude, accuracy } = position.coords;
+      const lat = latitude.toFixed(6);
+      const lon = longitude.toFixed(6);
+      coordinates.textContent = `${lat}, ${lon} (±${Math.round(accuracy)} m)`;
+      map.href = `https://www.google.com/maps?q=${lat},${lon}`;
+      details.hidden = false;
+      showStatus("Phone location available for SOS.");
+      expires = setTimeout(function () {
+        hideLocation();
+        showStatus("Location expired. Waiting for a new fix.");
+      }, remaining);
+    }
+
+    function sendLocation(payload) {
+      return fetch("/api/sos/location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: payload.clear === true,
+        signal: AbortSignal.timeout(5000),
+      });
+    }
+
+    function stop(message) {
+      const current = session;
+      session = null;
+      clearTimeout(retry);
+      hideLocation();
+      button.textContent = "Share location for SOS";
+      showStatus(message);
+      if (current) sendLocation({ session: current, clear: true }).catch(function () {});
+    }
+
+    async function refresh(current) {
+      if (session !== current) return;
+      try {
+        const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+          resolve, reject, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+        ));
+        if (session !== current) return;
+        const { latitude, longitude, accuracy } = position.coords;
+        if (accuracy > 250) {
+          showStatus("Waiting for a more accurate phone location.");
+          return;
+        }
+        const response = await sendLocation({ session: current, latitude, longitude, accuracy,
+          timestamp: position.timestamp });
+        if (session !== current) return;
+        if (response.status === 409) {
+          stop("Another phone is sharing location. Stop sharing on that phone and try again.");
+        } else if (response.ok) {
+          const { expires_in_ms } = await response.json();
+          if (session === current) showLocation(position, expires_in_ms);
+        } else {
+          showStatus("The UNO Q did not accept this location fix.");
+        }
+      } catch (error) {
+        if (session !== current) return;
+        if (error.code === 1) {
+          stop("Location permission denied. Allow location access in your browser to share it.");
+        } else {
+          showStatus(error.code === 2 || error.code === 3
+            ? "Current phone location unavailable. Retrying."
+            : "Unable to update the UNO Q. Retrying.");
+        }
+      } finally {
+        if (session === current) retry = setTimeout(() => refresh(current), 15000);
+      }
+    }
+
+    button.addEventListener("click", function () {
+      if (session) {
+        stop("Location sharing is off.");
+        return;
+      }
+      if (window.location.protocol !== "https:" || !window.isSecureContext || !navigator.geolocation) {
+        showStatus("Open the phone page over trusted HTTPS to share location.");
+        return;
+      }
+      session = crypto.randomUUID();
+      button.textContent = "Stop sharing location";
+      showStatus("Waiting for phone location.");
+      refresh(session);
+    });
+    window.addEventListener("pagehide", function () { stop("Location sharing is off."); });
+  }
+
   function bindCameraPreview() {
     const preview = document.getElementById("camera-preview");
     const check = document.getElementById("camera-check-btn");
@@ -1188,6 +1303,7 @@
   syncScopeButtons();
   bindEvents();
   bindCameraPreview();
+  bindPhoneLocation();
   fetch("/api/state", { cache: "no-store" })
     .then(function (res) {
       return res.ok ? res.json() : null;

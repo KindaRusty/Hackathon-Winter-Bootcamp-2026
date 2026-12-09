@@ -27,6 +27,7 @@ VALID_STATES = frozenset(
     {"PARKED", "ALERT", "DROWSY", "NINJA_IMU", "CRASH_COUNTDOWN", "SOS"}
 )
 VALID_MODES = frozenset({"CAR", "NINJA_IMU"})
+PHONE_LOCATION_MAX_AGE_S = 60
 
 
 def _default_state() -> dict[str, Any]:
@@ -95,6 +96,7 @@ class DriveGuardServer:
         self._previous_safe_state = "ALERT"
         self._countdown_gen = 0
         self._sos_dispatched = False
+        self._phone_location: tuple[str, float, str | None] | None = None
         self._version = 0
         self._camera_events: deque[dict[str, Any]] = deque(maxlen=25)
         self._last_camera_sig: tuple[str, str, bool, bool, str] | None = (
@@ -166,8 +168,51 @@ class DriveGuardServer:
             except Exception:
                 pass
 
+    def _update_phone_location(self, body: dict[str, Any]) -> int | None:
+        session = body.get("session")
+        if not isinstance(session, str) or len(session) != 36 or uuid.UUID(session).version != 4:
+            raise ValueError("Invalid location sharing session")
+        clear = body.get("clear") is True
+        location = None
+        age = 0.0
+        if not clear:
+            latitude, longitude, accuracy, captured_ms = (
+                body.get(key) for key in ("latitude", "longitude", "accuracy", "timestamp")
+            )
+            now_ms = time.time() * 1000
+            if not all(type(value) in (int, float) for value in (latitude, longitude, accuracy, captured_ms)):
+                raise ValueError("Invalid location fix")
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180 and 0 < accuracy <= 250):
+                raise ValueError("Invalid or imprecise location fix")
+            if not (now_ms - PHONE_LOCATION_MAX_AGE_S * 1000 < captured_ms <= now_ms + 5000):
+                raise ValueError("Location fix is stale or the phone clock is out of sync")
+            age = max(0.0, (now_ms - captured_ms) / 1000)
+            location = f"https://www.google.com/maps?q={latitude:.6f},{longitude:.6f} (phone, ±{accuracy:.0f} m)"
+
+        remaining_s = PHONE_LOCATION_MAX_AGE_S - age
+        with self._lock:
+            now = time.monotonic()
+            if self._phone_location is not None:
+                owner, expires, previous = self._phone_location
+                if now < expires and ((previous is not None and session != owner)
+                                      or (previous is None and session == owner and not clear)):
+                    return None
+            # A cleared session briefly remains invalid so a delayed upload cannot restore it.
+            self._phone_location = (session, now + remaining_s, location)
+        return 0 if clear else int(remaining_s * 1000)
+
+    def _sos_location(self) -> dict[str, str]:
+        with self._lock:
+            if self._phone_location is not None:
+                _, expires, location = self._phone_location
+                if time.monotonic() >= expires:
+                    self._phone_location = None
+                elif location:
+                    return {"location": "Phone location shared with SOS recipient", "phone_location": location}
+        return {"location": "Current location unavailable"}
+
     def _dispatch_sos_async_or_sync(self, incident: dict[str, Any]) -> None:
-        self.notifier.trigger_sos(incident, is_test=False)
+        self.notifier.trigger_sos({**incident, **self._sos_location()}, is_test=False)
         with self._lock:
             self._notify_listeners_locked()
 
@@ -517,6 +562,7 @@ class DriveGuardServer:
                 "vision": current["vision"],
                 "imu": current["imu"],
                 "source": "manual_test",
+                **self._sos_location(),
             },
             is_test=True,
         )
@@ -948,6 +994,9 @@ class DriveGuardServer:
                 if path == "/api/frame":
                     self._handle_frame_upload()
                     return
+                if path == "/api/sos/location":
+                    self._handle_phone_location()
+                    return
 
                 try:
                     body = self._read_json_body()
@@ -981,6 +1030,27 @@ class DriveGuardServer:
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+            def _handle_phone_location(self) -> None:
+                host = self.headers.get("Host")
+                origin = self.headers.get("Origin")
+                if not isinstance(self.connection, ssl.SSLSocket) or not host or origin != f"https://{host}":
+                    self.close_connection = True
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Open the phone page over HTTPS"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < length <= 1024:
+                        self.close_connection = True
+                        raise ValueError("Invalid location payload size")
+                    expires_in_ms = parent._update_phone_location(self._read_json_body())
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                if expires_in_ms is None:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Another session is active or this session was stopped"})
+                    return
+                self._send_json(HTTPStatus.OK, {"ok": True, "expires_in_ms": expires_in_ms})
 
             def _handle_frame_upload(self) -> None:
                 length_raw = self.headers.get("Content-Length", "0")

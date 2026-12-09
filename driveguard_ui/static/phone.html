@@ -34,6 +34,19 @@
       <div id="phone-cam-hint" class="phone-hint hidden"></div>
     </section>
 
+    <section class="card phone-cam-card" aria-labelledby="phone-location-title">
+      <h2 id="phone-location-title" class="card-kicker">SOS Location</h2>
+      <p class="phone-hint">While this page is open, DriveGuard can use your phone’s location in SOS and test messages to the configured Telegram chat.</p>
+      <button id="phone-location-btn" class="btn btn-block" type="button" aria-describedby="phone-location-status">
+        Share location for SOS
+      </button>
+      <p id="phone-location-status" class="phone-hint" role="status">Location sharing is off.</p>
+      <div id="phone-location-details" hidden>
+        <p id="phone-location-coordinates" class="tabular"></p>
+        <a id="phone-location-map" class="btn btn-block" target="_blank" rel="noopener noreferrer">Open in Maps</a>
+      </div>
+    </section>
+
     <section class="card phone-status-box">
       <div id="phone-kicker" class="card-kicker">Driver Safety Status</div>
       <h1 id="phone-state" class="hero-state hero-state-accent" style="font-size: 2.3rem;">ALERT</h1>
