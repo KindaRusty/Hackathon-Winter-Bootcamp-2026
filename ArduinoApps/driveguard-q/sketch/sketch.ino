@@ -5,7 +5,7 @@
 //      sample to the Linux MPU:  Bridge.notify("imu_sample", ax, ay, az, gx, gy, gz)
 //      Units: accel in g, gyro in deg/s  (Hưng: record training data in the SAME units/order).
 //   2. Provide RPCs for the Python fusion engine:
-//        set_led_state(String state)  -> "PARKED|ALERT|DROWSY|NINJA_IMU|CRASH_COUNTDOWN|SOS"
+//        set_led_state(String state)  -> "PARKED|ALERT|LOOK_AWAY|DROWSY|NINJA_IMU|CRASH_COUNTDOWN|SOS"
 //        set_countdown(int seconds)   -> digits shown during CRASH_COUNTDOWN
 //   3. Render the LED Matrix non-blockingly so IMU polling never stalls.
 //      RPC handlers only store state; loop() does all I2C + drawing.
@@ -25,7 +25,7 @@ static const uint8_t ON = 7;                   // max brightness with 3 grayscal
 Arduino_LED_Matrix matrix;
 ModulinoMovement movement;
 
-enum LedState { S_PARKED, S_ALERT, S_DROWSY, S_NINJA, S_COUNTDOWN, S_SOS };
+enum LedState { S_PARKED, S_ALERT, S_LOOK_AWAY, S_DROWSY, S_NINJA, S_COUNTDOWN, S_SOS };
 
 volatile int g_state = S_ALERT;
 volatile int g_countdown = 10;
@@ -87,6 +87,7 @@ void set_led_state(String state) {
   if (state == "PARKED") g_state = S_PARKED;
   else if (state == "ALERT") g_state = S_ALERT;
   else if (state == "DROWSY") g_state = S_DROWSY;
+  else if (state == "LOOK_AWAY") g_state = S_LOOK_AWAY;
   else if (state == "NINJA_IMU") g_state = S_NINJA;
   else if (state == "CRASH_COUNTDOWN") g_state = S_COUNTDOWN;
   else if (state == "SOS") g_state = S_SOS;
@@ -110,6 +111,12 @@ static void render(uint32_t now) {
       break;
     case S_ALERT:
       drawText("OK");
+      break;
+    case S_LOOK_AWAY:
+      // Wide "!" — identical to the dashboard LED mirror (app.js LED_PATTERNS.LOOK_AWAY).
+      for (int r = 1; r <= 3; r++)
+        for (int c = 5; c <= 7; c++) setPixel(r, c);
+      for (int c = 5; c <= 7; c++) setPixel(5, c);
       break;
     case S_DROWSY:
       drawText(blinkFast ? "ZZZ" : "!");

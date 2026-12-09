@@ -69,13 +69,16 @@ class SOSNotifier:
         log_path: Path | str | None = None,
         location: str | None = None,
         timeout_seconds: float = 4.0,
+        telegram_enabled: bool = True,
     ) -> None:
         self.log = EmergencyLog(log_path=log_path)
         self.default_location = location
         self.timeout_seconds = timeout_seconds
+        self.telegram_enabled = telegram_enabled
 
-    @staticmethod
-    def _telegram_credentials() -> tuple[str, str]:
+    def _telegram_credentials(self) -> tuple[str, str]:
+        if not self.telegram_enabled or os.environ.get("DRIVEGUARD_TELEGRAM_ENABLED", "1") == "0":
+            return "", ""
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
         return token, chat_id

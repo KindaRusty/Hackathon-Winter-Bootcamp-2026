@@ -81,7 +81,7 @@ class DriveGuardServer:
         self.cert_dir = cert_dir
         self.on_frame = on_frame
 
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._state: dict[str, Any] = _default_state()
         self._previous_safe_state = "ALERT"
@@ -166,6 +166,8 @@ class DriveGuardServer:
         self,
         payload: dict[str, Any],
         auto_countdown: bool = False,
+        *,
+        only_while_monitoring: bool = False,
     ) -> dict[str, Any]:
         """Validate and apply a C -> D state payload."""
         if not isinstance(payload, dict):
@@ -187,6 +189,9 @@ class DriveGuardServer:
 
         sos_incident: dict[str, Any] | None = None
         with self._lock:
+            # A dashboard countdown can start between the fusion tick and this write.
+            if only_while_monitoring and self._state["state"] in {"CRASH_COUNTDOWN", "SOS"}:
+                return self.get_snapshot()
             new_state = payload.get("state", self._state["state"])
             if new_state not in VALID_STATES:
                 raise ValueError(f"Invalid state: {new_state!r}")

@@ -1,0 +1,14 @@
+[  0.00s] START scenario=ninja_cancel (in-process)
+[  0.00s] SEGMENT 2.2s vision=alert imu=calm action=None
+[  0.00s] STATE NINJA_IMU       | mode=NINJA_IMU | led=NINJA_IMU       | Ninja Lead Mode — Modulino IMU monitoring active
+[  1.53s] STATE ALERT           | mode=CAR       | led=ALERT           | Car Mode active — driver alert
+[  2.22s] SEGMENT 2.0s vision=ninja_lead imu=calm action=None
+[  2.69s] STATE NINJA_IMU       | mode=NINJA_IMU | led=NINJA_IMU       | Ninja Lead Mode — Modulino IMU monitoring active
+[  4.22s] SEGMENT 4.5s vision=ninja_lead imu=crash_then_still action=None
+[  7.05s] STATE CRASH_COUNTDOWN | mode=NINJA_IMU | led=CRASH_COUNTDOWN | Crash impact (5.03 G) + stillness — cancel within 10s
+[  8.06s] COUNTDOWN 9s
+[  8.72s] SEGMENT 2.0s vision=ninja_lead imu=calm action=cancel
+[  8.72s] ACTION cancel_countdown(reason='phone_button')
+[  8.72s] STATE NINJA_IMU       | mode=NINJA_IMU | led=NINJA_IMU       | SOS cancelled (phone_button) — returned to NINJA_IMU
+[ 10.74s] SEQUENCE: NINJA_IMU(NINJA_IMU) -> ALERT(CAR) -> NINJA_IMU(NINJA_IMU) -> CRASH_COUNTDOWN(NINJA_IMU) -> NINJA_IMU(NINJA_IMU)
+[ 10.74s] FINAL: state=NINJA_IMU mode=NINJA_IMU latched=False sos_count=0

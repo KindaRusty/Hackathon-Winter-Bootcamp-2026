@@ -2,7 +2,7 @@
 
 ## Cho Hùng (C): dùng `driver_vision.py`
 
-Chép thư mục `camera` trong gói `results/DriveGuard-camera-*.zip` vào `python/` của app. Trong `main.py`:
+`ArduinoApps/deploy_unoq.ps1` tự thêm camera vào app từ các tệp trong repo. Có thể giải nén thư mục `camera` của gói `results/DriveGuard-camera-*.zip` vào `python/` để dùng bản bàn giao cụ thể. `main.py` đã nối camera với fusion theo mẫu sau.
 
 ```python
 from arduino.app_peripherals.camera import Camera
@@ -17,7 +17,7 @@ def on_vision(message, events):
 vision = VisionService(camera.capture, on_vision).start()
 ```
 
-`on_vision` chạy ở luồng riêng của camera, nên khóa dữ liệu dùng chung. `requirements.txt` cần `onnxruntime`. `app.yaml` cần mở cổng 8070 và 8080. Khi đổi người lái, gọi `vision.vision.calibrate()` rồi nhìn thẳng 3 giây.
+`on_vision` chạy ở luồng riêng của camera, nên khóa dữ liệu dùng chung. Image UNO Q cung cấp OpenCV và NumPy, còn `requirements.txt` cài `onnxruntime`. Cổng 8070 nhận webcam laptop, 8080 phục vụ dashboard và 8443 phục vụ camera điện thoại qua HTTPS. Khi đổi người lái, gọi `vision.vision.calibrate()` rồi nhìn thẳng 3 giây.
 
 | `label` | Nghĩa | Hệ thống nên làm |
 |---|---|---|
@@ -37,11 +37,8 @@ vision = VisionService(camera.capture, on_vision).start()
 Chốt: **stream từ laptop qua cổng 8070**, vì kit không có webcam USB. Dùng cáp USB nên không cần Wi-Fi.
 
 ```powershell
-& "$env:LOCALAPPDATA\Arduino15\packagesrduino	oolsdb.0.0db.exe" forward tcp:8070 tcp:8070
-```
-
-```powershell
-& "..\..\Project 1\.venv\Scripts\python.exe" dataset_tests\laptop_camera.py
+.\ArduinoApps\deploy_unoq.ps1 forward
+.\.driveguard\Scripts\python.exe dataset_tests\laptop_camera.py
 ```
 
 Bộ gửi tự nối lại khi app trên board khởi động lại. Nếu sau này có webcam USB và hub cấp nguồn, đổi `Camera("ws://...")` thành `Camera(0, ...)`, các phần khác giữ nguyên.
@@ -74,8 +71,8 @@ Tên dùng: `Kien`, `HungB`, `HungC`, `Thinh`. Script chỉ lưu số đếm và
 
 ## Khi có board
 
-1. Chép `camera/` vào app, thêm `onnxruntime` vào `python/requirements.txt`.
-2. Đo tốc độ trong app, vì thư viện nằm trong container của app. Tạm dùng `main.py` này, xem log rồi trả lại bản cũ:
+1. Chạy `.\ArduinoApps\deploy_unoq.ps1` từ thư mục gốc để đóng gói và chạy app.
+2. Đo tốc độ trong container. Nếu dùng gói bàn giao có `camera/benchmark_vision.py`, gọi script tương ứng trong app để xem log.
 
    ```python
    import subprocess, sys
@@ -84,7 +81,7 @@ Tên dùng: `Kien`, `HungB`, `HungC`, `Thinh`. Script chỉ lưu số đếm và
    ```
 
 3. Mục tiêu từ 8 FPS. Chậm hơn thì giảm `fps` của camera xuống 8 trước, vì luật tính theo giây nên vẫn đúng.
-4. Chạy `laptop_camera.py`, nhắm mắt, đeo kính râm, rút cáp: nhãn phải lần lượt là `drowsy`, `ninja_lead`, và `ninja_lead` với `confidence` = 0.
+4. Chạy `laptop_camera.py`, nhắm mắt, đeo kính râm, rồi dừng bộ gửi. Kiểm tra các nhãn `drowsy`, `ninja_lead`, và `ninja_lead` với `confidence` = 0.
 
 ## Phần Face Mesh bên dưới (`eye_features.py`)
 

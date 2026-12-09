@@ -23,6 +23,6 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Car Wake-Up Alarm** | Hùng + Thịnh | `DROWSY` triggers LED Matrix warning + browser audio alarm | *TBD* | `[ ]` |
 | **Ninja Lead Auto-Switch** | Kiên + Hùng | Putting on mask + sunglasses switches dashboard to `NINJA_IMU` | *TBD* | `[ ]` |
-| **Crash False-Alarm Cancel** | Hùng + Thịnh | 10s countdown opens on `/phone`; tapping **"I'M OK — CANCEL"** stops SOS and writes **0** SOS alerts | Verified in unit tests (`mock`); pending live board | `[ ]` |
+| **Crash False-Alarm Cancel** | Hùng + Thịnh | 10s countdown opens on `/phone`; tapping **"I'M OK — CANCEL"** stops SOS and writes **0** SOS alerts | Laptop sensor simulation restored `NINJA_IMU` and wrote 0 entries. Mock HTTP cancel also wrote 0. Physical phone and board trial pending. | `[ ]` |
 | **SOS + Telegram Delivery** | Thịnh | Uncancelled 10s countdown locks LED `SOS`, logs incident, and sends Telegram alert | *TBD* | `[ ]` |
-| **Offline Wi-Fi Fail-Safe** | Thịnh | With Wi-Fi disconnected, SOS still locks LED `SOS` and saves incident to `data/emergency_log.jsonl` | Verified in unit tests (`offline_only`); pending stage test | `[ ]` |
+| **Offline Wi-Fi Fail-Safe** | Thịnh | With Wi-Fi disconnected, SOS still locks LED `SOS` and saves incident to `data/emergency_log.jsonl` | Laptop sensor simulation and mock HTTP each reached `SOS` after the full countdown and wrote one offline entry. Board LED and disconnected-Wi-Fi trial pending. | `[ ]` |

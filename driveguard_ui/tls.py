@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import ipaddress
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -46,6 +47,11 @@ def _find_openssl() -> str | None:
     found = shutil.which("openssl")
     if found:
         return found
+    git = shutil.which("git")
+    if os.name == "nt" and git:
+        bundled = Path(git).resolve().parent.parent / "usr" / "bin" / "openssl.exe"
+        if bundled.is_file():
+            return str(bundled)
     git_openssl = Path(r"C:\Program Files\Git\usr\bin\openssl.exe")
     if git_openssl.is_file():
         return str(git_openssl)

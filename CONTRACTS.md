@@ -73,7 +73,8 @@ Exact class labels (4–5 max):
 
 - **MCU provides (`Bridge.provide`):**
   - `set_led_state(state: str)` — accepted values:
-    `"PARKED"`, `"ALERT"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
+    `"PARKED"`, `"ALERT"`, `"LOOK_AWAY"`, `"DROWSY"`, `"NINJA_IMU"`, `"CRASH_COUNTDOWN"`, `"SOS"`
+    *(`LOOK_AWAY` is MCU-only: `main.py` sends it while the dashboard state is `ALERT` and `vision.looking_away` is true; `CRASH_COUNTDOWN`/`SOS` always win.)*
   - `get_imu_sample()` *(or MCU calls `Bridge.call("imu_sample", ...)` to stream 6-axis `ax,ay,az,gx,gy,gz` windows to Python)*.
   - `set_countdown(seconds: int)` — digits shown on the LED Matrix during `CRASH_COUNTDOWN` *(added by Hùng)*.
 - **MCU streams (`Bridge.notify`):** `imu_sample(ax, ay, az, gx, gy, gz)` at **50 Hz** — accel in **g**, gyro in **deg/s**, in this exact order.
