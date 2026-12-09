@@ -23,20 +23,26 @@ STATES = {"alert": ("ALERT", "CAR"), "drowsy": ("DROWSY", "CAR"), "ninja_lead": 
 
 class Dashboard:
     def __init__(self, server):
-        self.server, self._label, self._sent = server, None, 0.0
+        self.server, self._key, self._sent = server, None, 0.0
 
-    def show(self, message):
-        """Send a new label at once, and the numbers once a second."""
+    def show(self, message, info=None):
+        """Send a new label/distraction state at once, and the numbers once a second."""
         now = time.monotonic()
         # Any ordinary state cancels a running countdown, so the camera stays quiet after a crash
         if self.server.state["state"] in ("CRASH_COUNTDOWN", "SOS"):
-            self._label = None
+            self._key = None
             return
-        if message["label"] != self._label or now - self._sent >= 1:
+        info = info or {}
+        looking_away = bool(info.get("looking_away", False))
+        calibrating = not bool(info.get("ready", True))
+        key = (message["label"], looking_away, calibrating)
+        if key != self._key or now - self._sent >= 1:
             state, mode = STATES[message["label"]]
-            self.server.update_state({"state": state, "mode": mode, "vision": {
-                key: message[key] for key in ("label", "confidence", "low_light")}})
-            self._label, self._sent = message["label"], now
+            vision_payload = {key: message[key] for key in ("label", "confidence", "low_light")}
+            vision_payload["looking_away"] = looking_away
+            vision_payload["calibrating"] = calibrating
+            self.server.update_state({"state": state, "mode": mode, "vision": vision_payload})
+            self._key, self._sent = key, now
 
 
 def main():
@@ -62,7 +68,7 @@ def main():
             if not ok:
                 break
             message, events = vision.process(frame, started)
-            dashboard.show(message)
+            dashboard.show(message, vision.info)
             for name, _ in events:
                 print(f"  event {name}", flush=True)
             if message["label"] != last:

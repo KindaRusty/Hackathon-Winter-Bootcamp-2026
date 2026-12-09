@@ -22,6 +22,7 @@ datasets/
 results/cew_errors/
 results/events/
 # Rebuilt by dataset_tests/pack_camera.py
+DriveGuard-camera-*.zip
 results/DriveGuard-camera-*.zip
 *.partial
 # UNO Q deploy staging (Hùng): rebuilt by ArduinoApps/deploy_unoq.ps1

@@ -3,57 +3,67 @@
 
   const PAGE = document.body.dataset.page || "dashboard";
 
-  // 8 rows x 12 cols pixel patterns mirroring Arduino UNO Q LED Matrix
+  // 8 rows x 13 cols pixel patterns mirroring Arduino UNO Q LED Matrix (sketch.ino)
   const LED_PATTERNS = {
     PARKED: [
-      "............",
-      "....PPPP....",
-      "....P..P....",
-      "....PPPP....",
-      "....P.......",
-      "....P.......",
-      "............",
-      "............",
+      ".............",
+      ".....PPP.....",
+      ".....P.P.....",
+      ".....PPP.....",
+      ".....P.......",
+      ".....P.......",
+      ".............",
+      ".............",
     ],
     ALERT: [
-      "............",
-      ".OOO...K..K.",
-      ".O.O...K.K..",
-      ".O.O...KK...",
-      ".O.O...K.K..",
-      ".OOO...K..K.",
-      "............",
-      "............",
+      ".............",
+      "...OOO.K.K...",
+      "...O.O.K.K...",
+      "...O.O.KK....",
+      "...O.O.K.K...",
+      "...OOO.K.K...",
+      ".............",
+      ".............",
+    ],
+    LOOK_AWAY: [
+      ".............",
+      ".....!!!.....",
+      ".....!!!.....",
+      ".....!!!.....",
+      ".............",
+      ".....!!!.....",
+      ".............",
+      ".............",
     ],
     DROWSY: [
-      ".....!!.....",
-      ".....!!.....",
-      ".....!!.....",
-      ".....!!.....",
-      ".....!!.....",
-      "............",
-      ".....!!.....",
-      ".....!!.....",
+      ".............",
+      ".ZZZ.ZZZ.ZZZ.",
+      "...Z...Z...Z.",
+      "..Z...Z...Z..",
+      ".Z...Z...Z...",
+      ".ZZZ.ZZZ.ZZZ.",
+      ".............",
+      ".............",
     ],
     NINJA_IMU: [
-      "............",
-      ".I.M...M.U.U",
-      ".I.MM.MM.U.U",
-      ".I.M.M.M.U.U",
-      ".I.M...M.U.U",
-      ".I.M...M.UUU",
-      "............",
-      "............",
+      ".............",
+      ".III.M.M.U.U.",
+      "..I..MMM.U.U.",
+      "..I..MMM.U.U.",
+      "..I..M.M.U.U.",
+      ".III.M.M.UUU.",
+      ".............",
+      ".....*.......",
     ],
     SOS: [
-      "............",
-      ".SSS.OOO.SSS",
-      ".S...O.O.S..",
-      ".SSS.O.O.SSS",
-      "...S.O.O...S",
-      ".SSS.OOO.SSS",
-      "............",
-      "............",
+      ".............",
+      ".SSS.OOO.SSS.",
+      ".S...O.O.S...",
+      ".SSS.O.O.SSS.",
+      "...S.O.O...S.",
+      ".SSS.OOO.SSS.",
+      ".............",
+      ".............",
     ],
   };
 
@@ -70,13 +80,15 @@
     9: ["###", "#.#", "###", "..#", "###"],
   };
 
-  // --- Web Audio API wake-up & SOS synthesizer ---
+  // --- Web Audio API wake-up, distraction & SOS synthesizer ---
   let audioCtx = null;
   let audioArmed = false;
   let alarmTimer = null;
   let activeAlarmKind = null;
   let flashPhase = false;
   let latestState = "ALERT";
+  let latestSnap = null;
+  let fullSystemView = false;
 
   function ensureAudioContext() {
     if (!audioCtx) {
@@ -151,11 +163,12 @@
     document.body.classList.remove("alarm-flash");
   }
 
-  function syncAlarmLoop(state) {
+  function syncAlarmLoop(visualState) {
     let targetKind = null;
-    if (state === "DROWSY") targetKind = "drowsy";
-    else if (state === "CRASH_COUNTDOWN") targetKind = "countdown";
-    else if (state === "SOS") targetKind = "sos";
+    if (visualState === "DROWSY") targetKind = "drowsy";
+    else if (visualState === "LOOK_AWAY") targetKind = "look_away";
+    else if (visualState === "CRASH_COUNTDOWN") targetKind = "countdown";
+    else if (visualState === "SOS") targetKind = "sos";
 
     if (!targetKind) {
       stopAlarmLoop();
@@ -171,6 +184,8 @@
       document.body.classList.toggle("alarm-flash", flashPhase);
       if (targetKind === "drowsy") {
         playTone(flashPhase ? 980 : 740, 220, "sawtooth", 0.28);
+      } else if (targetKind === "look_away") {
+        playTone(flashPhase ? 1046 : 880, 150, "triangle", 0.24);
       } else if (targetKind === "countdown") {
         playTone(1180, 180, "square", 0.30);
       } else if (targetKind === "sos") {
@@ -179,16 +194,23 @@
     }
 
     tick();
-    const intervalMs = targetKind === "drowsy" ? 360 : targetKind === "countdown" ? 950 : 600;
+    const intervalMs =
+      targetKind === "drowsy"
+        ? 360
+        : targetKind === "look_away"
+        ? 550
+        : targetKind === "countdown"
+        ? 950
+        : 600;
     alarmTimer = setInterval(tick, intervalMs);
   }
 
-  // --- LED Matrix Renderer ---
+  // --- 8x13 LED Matrix Renderer ---
   function initLedMatrix() {
     const container = document.getElementById("led-matrix");
     if (!container) return;
     container.innerHTML = "";
-    for (let i = 0; i < 96; i++) {
+    for (let i = 0; i < 104; i++) {
       const cell = document.createElement("div");
       cell.className = "led-cell";
       container.appendChild(cell);
@@ -199,14 +221,14 @@
     const clamped = Math.max(0, Math.min(99, Number(num) || 0));
     const text = String(clamped);
     const grid = Array.from({ length: 8 }, function () {
-      return Array(12).fill(".");
+      return Array(13).fill(".");
     });
 
     if (text.length === 1) {
       const glyph = DIGITS[Number(text)];
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 3; c++) {
-          if (glyph[r][c] === "#") grid[r + 1][c + 4] = "#";
+          if (glyph[r][c] === "#") grid[r + 1][c + 5] = "#";
         }
       }
     } else {
@@ -214,29 +236,33 @@
       const d2 = DIGITS[Number(text[1])];
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 3; c++) {
-          if (d1[r][c] === "#") grid[r + 1][c + 2] = "#";
+          if (d1[r][c] === "#") grid[r + 1][c + 3] = "#";
           if (d2[r][c] === "#") grid[r + 1][c + 7] = "#";
         }
       }
+    }
+    const barCols = Math.min(13, Math.floor((clamped * 13 + 9) / 10));
+    for (let c = 0; c < barCols; c++) {
+      grid[7][c] = "#";
     }
     return grid.map(function (row) {
       return row.join("");
     });
   }
 
-  function renderLedMatrix(state, countdown) {
+  function renderLedMatrix(visualState, countdown) {
     const container = document.getElementById("led-matrix");
     if (!container) return;
     const rows =
-      state === "CRASH_COUNTDOWN"
+      visualState === "CRASH_COUNTDOWN"
         ? buildCountdownRows(countdown)
-        : LED_PATTERNS[state] || LED_PATTERNS.ALERT;
+        : LED_PATTERNS[visualState] || LED_PATTERNS.ALERT;
 
     const cells = container.children;
     for (let r = 0; r < 8; r++) {
-      const line = rows[r] || "............";
-      for (let c = 0; c < 12; c++) {
-        const idx = r * 12 + c;
+      const line = rows[r] || ".............";
+      for (let c = 0; c < 13; c++) {
+        const idx = r * 13 + c;
         if (cells[idx]) {
           cells[idx].classList.toggle("on", line[c] !== ".");
         }
@@ -269,110 +295,187 @@
     return tPart.split("+")[0];
   }
 
-  function renderLogs(logs) {
+  function renderActivityRows(cameraEvents, emergencyLogs) {
     const tbody = document.getElementById("log-tbody");
     if (!tbody) return;
-    if (!Array.isArray(logs) || logs.length === 0) {
+
+    const combined = [];
+    (emergencyLogs || []).forEach(function (item) {
+      combined.push({
+        ts: Number(item.ts || 0),
+        time_local: item.time_local,
+        title: (item.is_test ? "[TEST] " : "") + (item.state || "SOS") + " (" + (item.source || "system") + ")",
+        detail: (item.mode || "CAR") + " · " + (item.location || ""),
+        badgeClass:
+          item.telegram_status === "sent"
+            ? "ok"
+            : String(item.telegram_status || "").startsWith("failed")
+            ? "danger"
+            : "warn",
+        badgeText:
+          item.telegram_status === "sent"
+            ? "TG SENT"
+            : String(item.telegram_status || "").startsWith("failed")
+            ? "OFFLINE SAVED (TG ERR)"
+            : "OFFLINE SAVED",
+        metric: Number(item.g_peak || 0).toFixed(2) + " G",
+      });
+    });
+
+    (cameraEvents || []).forEach(function (ev) {
+      const sev = ev.severity || "warn";
+      combined.push({
+        ts: Number(ev.ts || 0),
+        time_local: ev.time_local,
+        title: ev.event || "CAMERA",
+        detail: ev.detail || "",
+        badgeClass: sev === "ok" ? "ok" : sev === "muted" ? "muted" : "warn",
+        badgeText: (ev.label || "vision").toUpperCase(),
+        metric: Math.round(Number(ev.confidence || 0) * 100) + "%",
+      });
+    });
+
+    combined.sort(function (a, b) {
+      return b.ts - a.ts;
+    });
+
+    if (combined.length === 0) {
       tbody.innerHTML =
-        '<tr><td colspan="5" class="empty-cell">No emergency incidents recorded yet.</td></tr>';
+        '<tr><td colspan="5" class="empty-cell">No safety events or incidents recorded yet.</td></tr>';
       return;
     }
 
     tbody.innerHTML = "";
-    logs.forEach(function (item) {
+    combined.slice(0, 20).forEach(function (row) {
       const tr = document.createElement("tr");
 
       const tdTime = document.createElement("td");
       tdTime.className = "tabular";
-      tdTime.textContent = formatLocalTime(item.time_local);
+      tdTime.textContent = formatLocalTime(row.time_local);
 
       const tdEvent = document.createElement("td");
       tdEvent.style.color = "var(--text)";
       tdEvent.style.fontWeight = "500";
-      const prefix = item.is_test ? "[TEST] " : "";
-      tdEvent.textContent = prefix + (item.state || "SOS") + " (" + (item.source || "system") + ")";
+      tdEvent.textContent = row.title;
 
-      const tdLoc = document.createElement("td");
-      tdLoc.textContent = (item.mode || "CAR") + " · " + (item.location || "");
+      const tdDetail = document.createElement("td");
+      tdDetail.textContent = row.detail;
 
-      const tdDelivery = document.createElement("td");
+      const tdStatus = document.createElement("td");
       const badge = document.createElement("span");
-      const tg = String(item.telegram_status || "offline_only");
-      if (tg === "sent") {
-        badge.className = "status-badge ok";
-        badge.textContent = "TG SENT";
-      } else if (tg.startsWith("failed")) {
-        badge.className = "status-badge danger";
-        badge.textContent = "OFFLINE SAVED (TG ERR)";
-      } else {
-        badge.className = "status-badge warn";
-        badge.textContent = "OFFLINE SAVED";
-      }
-      tdDelivery.appendChild(badge);
+      badge.className = "status-badge " + row.badgeClass;
+      badge.textContent = row.badgeText;
+      tdStatus.appendChild(badge);
 
-      const tdG = document.createElement("td");
-      tdG.className = "num";
-      tdG.style.color = "var(--text)";
-      tdG.textContent = Number(item.g_peak || 0).toFixed(2) + " G";
+      const tdMetric = document.createElement("td");
+      tdMetric.className = "num";
+      tdMetric.style.color = "var(--text)";
+      tdMetric.textContent = row.metric;
 
       tr.appendChild(tdTime);
       tr.appendChild(tdEvent);
-      tr.appendChild(tdLoc);
-      tr.appendChild(tdDelivery);
-      tr.appendChild(tdG);
+      tr.appendChild(tdDetail);
+      tr.appendChild(tdStatus);
+      tr.appendChild(tdMetric);
       tbody.appendChild(tr);
     });
   }
 
-  function updateInsetBanner(state, mode, alarmActive) {
+  function updateInsetBanner(visualState, vision, alarmActive) {
     const badge = document.getElementById("inset-badge");
     const detail = document.getElementById("inset-detail");
     if (!badge || !detail) return;
 
-    if (state === "ALERT") {
+    if (visualState === "ALERT") {
       badge.className = "status-badge ok";
-      badge.textContent = "Nominal";
-    } else if (state === "NINJA_IMU") {
+      badge.textContent = vision.calibrating ? "Calibrating" : "Attentive";
+    } else if (visualState === "LOOK_AWAY") {
       badge.className = "status-badge warn";
-      badge.textContent = "IMU Fallback";
-    } else if (state === "DROWSY") {
+      badge.textContent = "Look Away";
+    } else if (visualState === "DROWSY") {
       badge.className = "status-badge warn";
-      badge.textContent = "Wake Alarm";
-    } else if (state === "CRASH_COUNTDOWN") {
+      badge.textContent = "Drowsy Alert";
+    } else if (visualState === "NINJA_IMU") {
+      badge.className = "status-badge warn";
+      badge.textContent = vision.low_light ? "Low Light" : "Occluded";
+    } else if (visualState === "CRASH_COUNTDOWN") {
       badge.className = "status-badge danger";
       badge.textContent = "Countdown";
-    } else if (state === "SOS") {
+    } else if (visualState === "SOS") {
       badge.className = "status-badge danger";
       badge.textContent = "SOS Active";
     } else {
       badge.className = "status-badge muted";
-      badge.textContent = "Parked";
+      badge.textContent = "No Driver";
     }
 
-    const pipeline = mode === "NINJA_IMU" ? "IMU Fallback (Occluded)" : "Vision Primary";
+    const calTxt = vision.calibrating ? "Calibrating (3s)" : "Calibrated";
     const alarmTxt = alarmActive ? "Audio Ringing" : "Audio Standby";
-    detail.textContent = pipeline + " · " + alarmTxt;
+    detail.textContent = calTxt + " · " + alarmTxt;
+  }
+
+  function applyBodyClasses(visualState) {
+    if (PAGE === "phone") {
+      document.body.className = "state-" + visualState;
+      return;
+    }
+    const scopeClass = fullSystemView ? "view-full" : "view-camera";
+    document.body.className = scopeClass + " state-" + visualState;
+  }
+
+  function syncScopeButtons() {
+    const btn = document.getElementById("toggle-full-btn");
+    const sideBtn = document.getElementById("sidebar-full-btn");
+    if (btn) {
+      btn.textContent = fullSystemView
+        ? "Back to Camera-Only View"
+        : "Show Phase 2 (IMU & SOS)";
+    }
+    if (sideBtn) {
+      sideBtn.classList.toggle("active", fullSystemView);
+    }
+    setText("sidebar-scope", fullSystemView ? "FULL FUSION" : "CAMERA-ONLY");
+    setText("scope-badge", fullSystemView ? "FUSE" : "CAM");
+    setText("scope-title", fullSystemView ? "Full Fusion (Vision + IMU)" : "Camera-Only MVP");
+    setText(
+      "scope-sub",
+      fullSystemView ? "2-Stage Crash & Telegram SOS active" : "Drowsy, Look Away & Occlusion"
+    );
   }
 
   function renderSnapshot(snap) {
     if (!snap) return;
+    latestSnap = snap;
     const state = snap.state || "ALERT";
     const mode = snap.mode || "CAR";
     const countdown = Number(snap.countdown ?? 10);
     const vision = snap.vision || {};
     const imu = snap.imu || {};
-    latestState = state;
+    const lookingAway = Boolean(vision.looking_away) && state === "ALERT";
+    const visualState = lookingAway ? "LOOK_AWAY" : state;
 
-    document.body.className = "state-" + state;
-    syncAlarmLoop(state);
+    latestState = state;
+    applyBodyClasses(visualState);
+    syncAlarmLoop(visualState);
     updateAudioButton();
 
     const modePill = document.getElementById("mode-pill");
     if (modePill) {
       modePill.className = "pill mode-" + mode;
     }
-    setText("mode-text", mode === "NINJA_IMU" ? "NINJA LEAD · IMU FALLBACK" : "CAR MODE");
-    setText("sidebar-mode", mode);
+    if (fullSystemView) {
+      setText("mode-text", mode === "NINJA_IMU" ? "NINJA LEAD · IMU FALLBACK" : "CAR MODE");
+    } else {
+      setText(
+        "mode-text",
+        visualState === "NINJA_IMU"
+          ? "CAMERA OCCLUDED"
+          : visualState === "LOOK_AWAY"
+          ? "DISTRACTED"
+          : "CAMERA ACTIVE"
+      );
+    }
+
     setText("sidebar-alarm", snap.alarm_active ? "RINGING" : "STANDBY");
 
     const tgPill = document.getElementById("tg-status-pill");
@@ -383,14 +486,26 @@
     }
 
     if (PAGE === "dashboard") {
-      setText("hero-state", state.replace("_", " "));
+      const displayTitle =
+        visualState === "LOOK_AWAY"
+          ? "LOOK AWAY"
+          : visualState === "NINJA_IMU" && !fullSystemView
+          ? vision.low_light
+            ? "LOW LIGHT"
+            : "OCCLUDED"
+          : state.replace("_", " ");
+      setText("hero-state", displayTitle);
       setText("hero-note", snap.status_note || "");
-      setText("alarm-state", "Alarm: " + (snap.alarm_active ? "RINGING" : "STANDBY"));
+      setText("alarm-state", snap.alarm_active ? "RINGING" : "STANDBY");
+      setText(
+        "diag-cal",
+        vision.calibrating ? "Baseline: Calibrating (3s)" : "Baseline: Calibrated"
+      );
       setText(
         "countdown-inline",
         state === "CRASH_COUNTDOWN" ? countdown + "s ACTIVE" : state === "SOS" ? "0s EXPIRED" : "10s READY"
       );
-      setText("led-badge", state === "CRASH_COUNTDOWN" ? countdown + "s" : state);
+      setText("led-badge", state === "CRASH_COUNTDOWN" ? countdown + "s" : visualState);
 
       const potholeBadge = document.getElementById("pothole-badge");
       if (potholeBadge) {
@@ -400,18 +515,45 @@
       const vConf = Math.round(Number(vision.confidence || 0) * 100);
       const iConf = Math.round(Number(imu.confidence || 0) * 100);
       const gPeak = Number(imu.g_peak || 0).toFixed(2);
+      const vLabel = String(vision.label || "alert");
 
-      setText("seg-vision", "Vision " + vConf + "%");
-      setText("seg-imu", "IMU " + iConf + "%");
-      setText("seg-gpeak", "Peak " + gPeak + " G");
-      setText("seg-filter", imu.post_impact_still ? "Stage 2 Locked" : "2-Stage Armed");
-      updateInsetBanner(state, mode, snap.alarm_active);
+      const eyeStateText =
+        vLabel === "drowsy"
+          ? "Eyes Closed"
+          : vLabel === "ninja_lead"
+          ? "Eyes Covered"
+          : vLabel === "no_driver"
+          ? "No Face"
+          : "Eyes Open";
+      setText("seg-vision", "Agreement " + vConf + "%");
+      setText("seg-eye", eyeStateText);
+      setText("seg-pose", lookingAway ? "Look Away" : "Pose Forward");
+      setText("seg-light", vision.low_light ? "Low Light" : "Light OK");
+      updateInsetBanner(visualState, vision, snap.alarm_active);
 
-      setText("vision-label", vision.label || "unknown");
+      setText("vision-label", vLabel);
       setText("vision-conf", vConf + "%");
-      setText("vision-light", vision.low_light ? "LOW LIGHT" : "LIGHTING OK");
+      setText("vision-light", eyeStateText.toUpperCase());
+      setText("vision-cal", vision.calibrating ? "Calibrating" : "Ready");
       const vBar = document.getElementById("vision-bar");
       if (vBar) vBar.style.width = Math.max(0, Math.min(100, vConf)) + "%";
+
+      const attnGood = !lookingAway && !vision.low_light && vLabel !== "ninja_lead" && vLabel !== "no_driver";
+      setText(
+        "attn-pill",
+        lookingAway ? "LOOK AWAY" : vision.low_light ? "LOW LIGHT" : vLabel === "ninja_lead" ? "OCCLUDED" : "FORWARD"
+      );
+      setText(
+        "attn-label",
+        lookingAway ? "looking_away" : vision.low_light ? "low_light" : vLabel === "ninja_lead" ? "occluded" : "clear_view"
+      );
+      setText("attn-conf", attnGood ? "OK" : "ALERT");
+      setText("attn-pose", lookingAway ? "Distracted" : "Forward");
+      setText("attn-light", vision.low_light ? "Low Light" : "Normal");
+      const attnBar = document.getElementById("attn-bar");
+      if (attnBar) {
+        attnBar.style.width = attnGood ? "100%" : "45%";
+      }
 
       setText("imu-label", imu.label || "unknown");
       setText("imu-conf", iConf + "%");
@@ -421,8 +563,8 @@
       const iBar = document.getElementById("imu-bar");
       if (iBar) iBar.style.width = Math.max(0, Math.min(100, iConf)) + "%";
 
-      renderLedMatrix(state, countdown);
-      renderLogs(snap.emergency_log || []);
+      renderLedMatrix(visualState, countdown);
+      renderActivityRows(snap.camera_events || [], snap.emergency_log || []);
 
       const overlay = document.getElementById("crash-overlay");
       if (overlay) {
@@ -442,7 +584,10 @@
         "phone-kicker",
         mode === "NINJA_IMU" ? "Rider Safety Status" : "Driver Safety Status"
       );
-      setText("phone-state", state.replace("_", " "));
+      setText(
+        "phone-state",
+        visualState === "LOOK_AWAY" ? "LOOK AWAY" : state.replace("_", " ")
+      );
       setText("phone-note", snap.status_note || "");
       setText("phone-vision", vision.label || "alert");
       setText("phone-gpeak", Number(imu.g_peak || 0).toFixed(2) + " G");
@@ -556,6 +701,16 @@
       }
     }
 
+    function toggleFullScope() {
+      fullSystemView = !fullSystemView;
+      syncScopeButtons();
+      if (latestSnap) {
+        renderSnapshot(latestSnap);
+      } else {
+        applyBodyClasses(latestState);
+      }
+    }
+
     const audioBtn = document.getElementById("audio-btn");
     if (audioBtn) {
       audioBtn.addEventListener("click", toggleAudioArm);
@@ -570,6 +725,16 @@
           toggleAudioArm();
         }
       });
+    }
+
+    const toggleFullBtn = document.getElementById("toggle-full-btn");
+    if (toggleFullBtn) {
+      toggleFullBtn.addEventListener("click", toggleFullScope);
+    }
+
+    const sidebarFullBtn = document.getElementById("sidebar-full-btn");
+    if (sidebarFullBtn) {
+      sidebarFullBtn.addEventListener("click", toggleFullScope);
     }
 
     const toggleSim = document.getElementById("toggle-sim-btn");
@@ -635,6 +800,7 @@
   }
 
   initLedMatrix();
+  syncScopeButtons();
   bindEvents();
   fetch("/api/state", { cache: "no-store" })
     .then(function (res) {

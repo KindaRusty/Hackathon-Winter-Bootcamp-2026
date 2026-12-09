@@ -56,6 +56,27 @@ PUSH_INTERVAL_S = 0.5
 POTHOLE_BANNER_S = 3.0
 
 
+def _normalize_bgr_frame(frame: Any, is_rgb: bool = False) -> Any:
+    """Convert PIL Images or RGB arrays into contiguous uint8 BGR arrays for DriverVision."""
+    if frame is None:
+        return None
+    import numpy as np
+
+    if not isinstance(frame, np.ndarray):
+        if hasattr(frame, "convert"):
+            arr = np.asarray(frame.convert("RGB"), dtype=np.uint8)
+            return np.ascontiguousarray(arr[:, :, ::-1])
+        arr = np.asarray(frame)
+    else:
+        arr = frame
+
+    if arr.ndim == 3 and arr.shape[2] >= 3 and is_rgb:
+        arr = arr[:, :, :3][:, :, ::-1]
+    if arr.dtype != np.uint8:
+        arr = arr.astype(np.uint8)
+    return np.ascontiguousarray(arr)
+
+
 def start_camera(on_result: Any) -> Any:
     """Start Kiên's (A) VisionService. Never raises: on any failure the app keeps running on IMU only.
 
@@ -66,6 +87,7 @@ def start_camera(on_result: Any) -> Any:
     if source == "off":
         return None
     fps = int(os.environ.get("DRIVEGUARD_CAMERA_FPS", "15"))  # drop to 8 if the board is slow
+    is_rgb = os.environ.get("DRIVEGUARD_CAMERA_RGB", "0") == "1"
     try:
         from camera.driver_vision import VisionService
 
@@ -74,7 +96,7 @@ def start_camera(on_result: Any) -> Any:
 
             cam = Camera("ws://0.0.0.0:8070" if source == "ws" else 0, resolution=(640, 480), fps=fps)
             cam.start()
-            capture = cam.capture
+            capture = lambda: _normalize_bgr_frame(cam.capture(), is_rgb=is_rgb)  # noqa: E731
         else:
             import cv2
 
@@ -138,10 +160,13 @@ class DriveGuardApp:
         self.inbox_port = inbox_port
         self._inbox: socketserver.ThreadingTCPServer | None = None
         self._last_push = 0.0
-        self._last_key: tuple[str, str] | None = None
+        self._last_key: tuple[str, str, bool] | None = None
         self._pothole_until = 0.0
         self._pothole_note = ""
         self.helmet_tap_cancel = os.environ.get("DRIVEGUARD_HELMET_TAP_CANCEL", "0") == "1"
+        self.camera_only = os.environ.get("DRIVEGUARD_CAMERA_ONLY", "0") == "1"
+        self._look_away_until = 0.0
+        self._look_away_lock = threading.Lock()
         self.vision: Any = None
 
     # ------------------------------------------------------------------ lifecycle
@@ -159,8 +184,17 @@ class DriveGuardApp:
     def _on_camera_result(self, message: dict[str, Any], events: Any) -> None:
         # Runs on Kiên's camera thread; FusionEngine locks internally.
         self.fusion.on_vision(message)
-        if events and "LOOK_AWAY" in events:
-            log.debug("camera event LOOK_AWAY")
+        event_names = {
+            ev[0] if isinstance(ev, (tuple, list)) and ev else ev
+            for ev in (events or ())
+        }
+        now = time.monotonic()
+        with self._look_away_lock:
+            if "LOOK_AWAY" in event_names:
+                self._look_away_until = now + 2.5
+                log.debug("camera event LOOK_AWAY")
+            elif "CAN_SEE" in event_names or "EYES_CLOSED" in event_names:
+                self._look_away_until = 0.0
 
     def stop(self) -> None:
         if self.vision is not None:
@@ -247,12 +281,19 @@ class DriveGuardApp:
             return  # the UI server owns the countdown / SOS until the driver cancels
 
         now = time.monotonic()
-        key = (snap["state"], snap["mode"])
+        if self.camera_only and snap.get("vision", {}).get("label") == "no_driver":
+            snap = {**snap, "state": "PARKED", "mode": "CAR"}
+
+        with self._look_away_lock:
+            looking_away = now < self._look_away_until and snap["state"] == "ALERT"
+
+        key = (snap["state"], snap["mode"], looking_away)
         if key == self._last_key and now - self._last_push < PUSH_INTERVAL_S:
             return
         if key != self._last_key:
-            log.info("State -> %s (mode %s)", *key)
-        payload = dict(snap)
+            log.info("State -> %s (mode %s, look_away=%s)", *key)
+        payload = {**snap, "vision": dict(snap["vision"])}
+        payload["vision"]["looking_away"] = looking_away
         if now < self._pothole_until:
             payload.update({"pothole_rejected": True, "status_note": self._pothole_note})
         self.ui.update_state(payload)

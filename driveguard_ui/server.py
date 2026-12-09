@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import deque
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -11,8 +13,9 @@ import threading
 import time
 from typing import Any, Callable
 from urllib.parse import urlparse
+import uuid
 
-from .notifier import SOSNotifier
+from .notifier import SOSNotifier, UTC_PLUS_7
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -35,6 +38,8 @@ def _default_state() -> dict[str, Any]:
             "label": "alert",
             "confidence": 0.96,
             "low_light": False,
+            "looking_away": False,
+            "calibrating": False,
         },
         "imu": {
             "label": "normal_ride",
@@ -72,6 +77,13 @@ class DriveGuardServer:
         self._countdown_gen = 0
         self._sos_dispatched = False
         self._version = 0
+        self._camera_events: deque[dict[str, Any]] = deque(maxlen=25)
+        self._last_camera_sig: tuple[str, bool, bool, str] | None = (
+            "ALERT",
+            False,
+            False,
+            "alert",
+        )
 
         self._stop_event = threading.Event()
         self._httpd: ThreadingHTTPServer | None = None
@@ -95,10 +107,17 @@ class DriveGuardServer:
             }
 
     def get_snapshot(self) -> dict[str, Any]:
-        """Return state combined with Telegram configuration flag and emergency logs."""
-        current = self.state
+        """Return state combined with Telegram configuration flag, camera events, and emergency logs."""
+        with self._lock:
+            current = {
+                **self._state,
+                "vision": dict(self._state["vision"]),
+                "imu": dict(self._state["imu"]),
+            }
+            camera_events = list(self._camera_events)
         current["telegram_configured"] = self.notifier.is_telegram_configured()
         current["emergency_log"] = self.notifier.log.read_recent(limit=20)
+        current["camera_events"] = camera_events
         return current
 
     def _notify_listeners_locked(self) -> dict[str, Any]:
@@ -179,22 +198,34 @@ class DriveGuardServer:
 
             vision = dict(self._state["vision"])
             if isinstance(payload.get("vision"), dict):
-                vision.update(payload["vision"])
+                v_in = payload["vision"]
+                vision.update(v_in)
+                if "looking_away" not in v_in:
+                    vision["looking_away"] = False
+                if "calibrating" not in v_in:
+                    vision["calibrating"] = False
+            if new_state != "ALERT":
+                vision["looking_away"] = False
 
             imu = dict(self._state["imu"])
             if isinstance(payload.get("imu"), dict):
                 imu.update(payload["imu"])
 
+            looking_away = bool(vision.get("looking_away", False))
             alarm_active = bool(
                 payload.get(
                     "alarm_active",
-                    new_state in {"DROWSY", "CRASH_COUNTDOWN", "SOS"},
+                    new_state in {"DROWSY", "CRASH_COUNTDOWN", "SOS"}
+                    or (new_state == "ALERT" and looking_away),
                 )
             )
             pothole_rejected = bool(payload.get("pothole_rejected", False))
-            status_note = str(
-                payload.get("status_note", self._default_note_for(new_state, new_mode))
+            default_note = (
+                "Driver looking away — distraction alert"
+                if new_state == "ALERT" and looking_away
+                else self._default_note_for(new_state, new_mode)
             )
+            status_note = str(payload.get("status_note", default_note))
 
             self._state.update(
                 {
@@ -210,6 +241,7 @@ class DriveGuardServer:
                     "updated_ts": int(time.time()),
                 }
             )
+            self._record_camera_event_locked(new_state, vision)
 
             if new_state == "SOS" and not self._sos_dispatched:
                 self._sos_dispatched = True
@@ -428,11 +460,90 @@ class DriveGuardServer:
             self._notify_listeners_locked()
         return self.get_snapshot()
 
+    def _record_camera_event_locked(self, state: str, vision: dict[str, Any]) -> None:
+        looking_away = bool(vision.get("looking_away", False))
+        low_light = bool(vision.get("low_light", False))
+        v_label = str(vision.get("label", "unknown"))
+        sig = (state, looking_away, low_light, v_label)
+        if sig == self._last_camera_sig:
+            return
+        prev = self._last_camera_sig
+        self._last_camera_sig = sig
+
+        if state == "DROWSY":
+            ev_name, severity, detail = (
+                "DROWSY",
+                "warn",
+                "Sustained eye closure (1.5s+) — wake-up alarm",
+            )
+        elif state == "ALERT" and looking_away:
+            ev_name, severity, detail = (
+                "LOOK_AWAY",
+                "warn",
+                "Head turned away from road (>= 2s)",
+            )
+        elif state == "NINJA_IMU" and low_light:
+            ev_name, severity, detail = (
+                "LOW_LIGHT",
+                "warn",
+                "Low ambient light — camera visibility impaired",
+            )
+        elif state == "NINJA_IMU":
+            ev_name, severity, detail = (
+                "OCCLUDED",
+                "warn",
+                "Eyes occluded (sunglasses/mask) — camera fallback",
+            )
+        elif state == "PARKED":
+            ev_name, severity, detail = (
+                "PARKED",
+                "muted",
+                "No driver detected — system idle",
+            )
+        elif state == "ALERT" and prev is not None and prev[0] != "ALERT" or (
+            state == "ALERT" and prev is not None and prev[1]
+        ):
+            ev_name, severity, detail = (
+                "ALERT_RECOVERED",
+                "ok",
+                "Driver attentive — eyes open & forward",
+            )
+        else:
+            return
+
+        now_epoch = time.time()
+        try:
+            conf = round(float(vision.get("confidence", 0.0)), 2)
+        except (TypeError, ValueError):
+            conf = 0.0
+
+        self._camera_events.appendleft(
+            {
+                "id": str(uuid.uuid4())[:8],
+                "ts": int(now_epoch),
+                "time_local": datetime.fromtimestamp(now_epoch, tz=UTC_PLUS_7).isoformat(
+                    timespec="seconds"
+                ),
+                "event": ev_name,
+                "label": v_label,
+                "confidence": conf,
+                "severity": severity,
+                "detail": detail,
+            }
+        )
+
     def clear_logs(self) -> dict[str, Any]:
-        """Clear offline emergency log entries."""
+        """Clear offline emergency log and camera event entries."""
         self.notifier.log.clear()
         with self._lock:
-            self._state["status_note"] = "Offline emergency log cleared"
+            self._camera_events.clear()
+            self._last_camera_sig = (
+                self._state["state"],
+                bool(self._state["vision"].get("looking_away", False)),
+                bool(self._state["vision"].get("low_light", False)),
+                str(self._state["vision"].get("label", "alert")),
+            )
+            self._state["status_note"] = "Event and emergency logs cleared"
             self._state["updated_ts"] = int(time.time())
             self._notify_listeners_locked()
         return self.get_snapshot()
@@ -497,6 +608,38 @@ class DriveGuardServer:
                     "vision": {"label": "ninja_lead", "confidence": 0.95, "low_light": False},
                     "imu": {"label": "drowsy_nod", "confidence": 0.92, "g_peak": 1.68, "post_impact_still": False},
                     "status_note": "Act 2: Micro-sleep head nod caught by Modulino IMU",
+                }
+            )
+        if name == "camera_look_away":
+            return self.update_state(
+                {
+                    "state": "ALERT",
+                    "mode": "CAR",
+                    "countdown": 10,
+                    "vision": {
+                        "label": "alert",
+                        "confidence": 0.91,
+                        "low_light": False,
+                        "looking_away": True,
+                        "calibrating": False,
+                    },
+                    "status_note": "Driver looking away (>= 2s) — distraction alert",
+                }
+            )
+        if name == "camera_low_light":
+            return self.update_state(
+                {
+                    "state": "NINJA_IMU",
+                    "mode": "NINJA_IMU",
+                    "countdown": 10,
+                    "vision": {
+                        "label": "ninja_lead",
+                        "confidence": 0.88,
+                        "low_light": True,
+                        "looking_away": False,
+                        "calibrating": False,
+                    },
+                    "status_note": "Low-light environment — camera impaired, fallback active",
                 }
             )
         if name == "pothole_rejected":

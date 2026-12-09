@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q — Live Safety Monitor</title>
+  <title>DriveGuard Q — Camera Safety Monitor</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body class="state-ALERT" data-page="dashboard">
+<body class="view-camera state-ALERT" data-page="dashboard">
   <div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-top">
@@ -14,20 +14,21 @@
           <span class="brand-dot" aria-hidden="true"></span>
           <div>
             <div class="brand-name">DriveGuard Q</div>
-            <div class="brand-sub">Ninja Lead Edition</div>
+            <div class="brand-sub">Camera Safety Edition</div>
           </div>
         </div>
 
         <nav class="nav-group" aria-label="Primary Navigation">
           <div class="nav-label">Monitor</div>
           <button class="nav-item active" data-nav="overview" type="button">Live Overview</button>
-          <button class="nav-item" data-nav="telemetry" type="button">Dual-Brain Sensors</button>
-          <button class="nav-item" data-nav="activity" type="button">Incident Activity</button>
+          <button class="nav-item" data-nav="telemetry" type="button">Camera Telemetry</button>
+          <button class="nav-item" data-nav="activity" type="button">Safety Activity</button>
         </nav>
 
         <div class="nav-group">
           <div class="nav-label">Workflows</div>
           <button class="nav-item" data-nav="simulator" type="button">Demo Controls</button>
+          <button id="sidebar-full-btn" class="nav-item" type="button">Phase 2: IMU &amp; SOS</button>
           <a class="nav-item" href="/phone">Phone Cancel UI &rsaquo;</a>
         </div>
       </div>
@@ -38,8 +39,8 @@
           <span id="sidebar-conn" class="sidebar-footer-val">CONNECTING</span>
         </div>
         <div class="sidebar-footer-row">
-          <span>Active Mode</span>
-          <span id="sidebar-mode" class="sidebar-footer-val">CAR</span>
+          <span>Focus</span>
+          <span id="sidebar-scope" class="sidebar-footer-val">CAMERA-ONLY</span>
         </div>
         <div class="sidebar-footer-row">
           <span>Audio Alarm</span>
@@ -51,12 +52,12 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <span class="chip-pill">UNO Q &middot; Dragonwing MPU + STM32 MCU</span>
+          <span class="chip-pill">UNO Q &middot; Edge ONNX Vision</span>
         </div>
         <div class="toolbar">
           <span id="mode-pill" class="pill mode-CAR">
             <span class="pill-dot"></span>
-            <span id="mode-text">CAR MODE</span>
+            <span id="mode-text">CAMERA ACTIVE</span>
           </span>
           <span id="conn-pill" class="pill">CONNECTING</span>
           <button id="toggle-sim-btn" class="btn" type="button">Demo Controls</button>
@@ -65,11 +66,11 @@
 
       <main class="content-wrap">
         <section class="page-header">
-          <h1 class="page-title">Live Safety Monitor</h1>
+          <h1 class="page-title">Live Camera Safety Monitor</h1>
           <div class="tab-bar" role="tablist">
             <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
-            <button class="tab-btn" data-tab="telemetry" type="button">Telemetry</button>
-            <button class="tab-btn" data-tab="activity" type="button">Incident Log</button>
+            <button class="tab-btn" data-tab="telemetry" type="button">Camera Models</button>
+            <button class="tab-btn" data-tab="activity" type="button">Event Log</button>
             <button class="tab-btn" data-tab="simulator" type="button">Demo Controls</button>
           </div>
         </section>
@@ -80,11 +81,11 @@
               <div class="hero-top">
                 <div>
                   <div class="hero-state-row">
-                    <span class="card-kicker">Active System State</span>
-                    <span id="pothole-badge" class="badge-pothole hidden">POTHOLE FILTERED</span>
+                    <span class="card-kicker">Active Camera Safety State</span>
+                    <span id="pothole-badge" class="badge-pothole imu-only hidden">POTHOLE FILTERED</span>
                   </div>
                   <h2 id="hero-state" class="hero-state hero-state-accent">ALERT</h2>
-                  <p id="hero-note" class="hero-note">System ready — Car Mode active</p>
+                  <p id="hero-note" class="hero-note">Car Mode active — eyes open &amp; looking forward</p>
                 </div>
                 <button id="hero-action-btn" class="btn btn-primary" type="button">Arm Audio Alarm</button>
               </div>
@@ -99,37 +100,37 @@
                 <div class="seg-legend tabular">
                   <span class="legend-item">
                     <span class="legend-dot" style="background: var(--primary);"></span>
-                    <span id="seg-vision">Vision 96%</span>
+                    <span id="seg-vision">Agreement 96%</span>
                   </span>
                   <span class="legend-item">
                     <span class="legend-dot" style="background: var(--accent);"></span>
-                    <span id="seg-imu">IMU 94%</span>
+                    <span id="seg-eye">Eyes Open</span>
                   </span>
                   <span class="legend-item">
                     <span class="legend-dot" style="background: #38bdf8;"></span>
-                    <span id="seg-gpeak">Peak 1.02 G</span>
+                    <span id="seg-pose">Pose Forward</span>
                   </span>
                   <span class="legend-item">
                     <span class="legend-dot" style="background: #64748b;"></span>
-                    <span id="seg-filter">2-Stage Armed</span>
+                    <span id="seg-light">Light OK</span>
                   </span>
                 </div>
               </div>
 
               <div class="inset-banner">
                 <div class="inset-left">
-                  <span style="color: var(--text-soft); font-weight: 500;">UNO Q Fusion Pipeline</span>
-                  <span id="inset-badge" class="status-badge ok">Nominal</span>
+                  <span style="color: var(--text-soft); font-weight: 500;">UNO Q Edge Vision (ONNX)</span>
+                  <span id="inset-badge" class="status-badge ok">Attentive</span>
                 </div>
-                <span id="inset-detail" style="color: var(--muted);">Vision Primary &middot; Audio Standby</span>
+                <span id="inset-detail" style="color: var(--muted);">Calibrated &middot; Audio Standby</span>
               </div>
             </article>
 
             <section id="telemetry-section" class="sensor-grid">
               <article class="card">
                 <div class="card-header">
-                  <span class="card-kicker">Model 1 — Vision (driveguard-vision)</span>
-                  <span id="vision-light" class="pill">LIGHTING OK</span>
+                  <span class="card-kicker">Eye State (eye_state.onnx)</span>
+                  <span id="vision-light" class="pill">EYES OPEN</span>
                 </div>
                 <div class="metric-row">
                   <span id="vision-label" class="metric-main">alert</span>
@@ -139,14 +140,32 @@
                   <div id="vision-bar" class="bar-fill" style="width: 96%;"></div>
                 </div>
                 <div class="kv-list">
-                  <div class="kv-item"><span>Primary Sensor</span><span>Camera</span></div>
-                  <div class="kv-item"><span>Fallback</span><span>ninja_lead -&gt; IMU</span></div>
+                  <div class="kv-item"><span>Drowsy Rule</span><span>1.5s Closed</span></div>
+                  <div class="kv-item"><span>Baseline</span><span id="vision-cal">Ready</span></div>
                 </div>
               </article>
 
               <article class="card">
                 <div class="card-header">
-                  <span class="card-kicker">Model 2 — Modulino IMU (driveguard-imu)</span>
+                  <span class="card-kicker">Attention &amp; Visibility (face_landmark)</span>
+                  <span id="attn-pill" class="pill">FORWARD</span>
+                </div>
+                <div class="metric-row">
+                  <span id="attn-label" class="metric-main">clear_view</span>
+                  <span id="attn-conf" class="metric-sub tabular">OK</span>
+                </div>
+                <div class="bar-track">
+                  <div id="attn-bar" class="bar-fill" style="width: 100%;"></div>
+                </div>
+                <div class="kv-list">
+                  <div class="kv-item"><span>Head Pose</span><span id="attn-pose">Forward</span></div>
+                  <div class="kv-item"><span>Lighting</span><span id="attn-light">Normal</span></div>
+                </div>
+              </article>
+
+              <article id="imu-card" class="card imu-only" style="grid-column: 1 / -1;">
+                <div class="card-header">
+                  <span class="card-kicker">Phase 2 — Modulino 6-Axis IMU (driveguard-imu)</span>
                   <span id="imu-still" class="pill">MOVING</span>
                 </div>
                 <div class="metric-row">
@@ -167,7 +186,7 @@
           <aside class="right-rail">
             <div class="rail-card">
               <div class="rail-row">
-                <span class="card-kicker">UNO Q 8x12 LED Matrix</span>
+                <span class="card-kicker">UNO Q 8x13 LED Matrix</span>
                 <span id="led-badge" class="pill tabular">ALERT</span>
               </div>
               <div id="led-matrix" class="led-matrix" aria-label="UNO Q LED Matrix Preview"></div>
@@ -175,49 +194,69 @@
 
             <div class="rail-card">
               <div class="rail-row">
-                <span class="card-kicker">Countdown Window</span>
-                <span id="countdown-inline" class="tabular" style="font-weight: 600;">10s READY</span>
+                <span class="card-kicker">Audio Wake-Up Alarm</span>
+                <span id="alarm-state" class="tabular" style="font-weight: 600;">STANDBY</span>
               </div>
               <div class="rail-row">
-                <span id="alarm-state" class="card-kicker">Alarm: STANDBY</span>
+                <span id="diag-cal" class="card-kicker">Baseline: Calibrated</span>
                 <a class="inline-link" href="/phone">Open /phone &rsaquo;</a>
               </div>
-              <button id="test-sos-btn" class="btn btn-block" type="button">Send Test SOS Alert</button>
+              <div id="countdown-row" class="rail-row imu-only">
+                <span class="card-kicker">Crash Window</span>
+                <span id="countdown-inline" class="tabular" style="font-weight: 600;">10s READY</span>
+              </div>
+              <button id="test-sos-btn" class="btn btn-block imu-only" type="button">Send Test SOS Alert</button>
             </div>
 
             <div class="rail-card">
               <div class="dispatch-row">
-                <span class="avatar-badge">SOS</span>
+                <span id="scope-badge" class="avatar-badge">CAM</span>
                 <div style="min-width: 0;">
-                  <div style="font-size: 0.88rem; font-weight: 600;">Emergency Dispatch</div>
-                  <div id="tg-status-pill" style="font-size: 0.78rem; color: var(--muted);">OFFLINE LOG ONLY</div>
+                  <div id="scope-title" style="font-size: 0.88rem; font-weight: 600;">Camera-Only MVP</div>
+                  <div id="tg-status-pill" class="imu-only" style="font-size: 0.78rem; color: var(--muted);">OFFLINE LOG ONLY</div>
+                  <div id="scope-sub" style="font-size: 0.76rem; color: var(--muted);">Drowsy, Look Away &amp; Occlusion</div>
                 </div>
               </div>
+              <button id="toggle-full-btn" class="btn btn-block" type="button">Show Phase 2 (IMU &amp; SOS)</button>
             </div>
           </aside>
         </section>
 
         <section id="sim-drawer" class="card sim-drawer">
           <div class="card-header" style="margin-bottom: 0;">
-            <span class="card-kicker">Mock State Simulator (Rehearsal &amp; Offline Testing)</span>
-            <span class="card-kicker">Acts 1 &ndash; 3</span>
+            <span class="card-kicker">Mock State Simulator (Camera Demo &amp; Rehearsal)</span>
+            <span class="card-kicker">Click to test each scenario</span>
           </div>
           <div class="sim-groups">
             <div class="sim-group">
-              <div class="sim-group-title">Act 1 &middot; Car Mode</div>
-              <button class="btn" data-scenario="parked" type="button">Parked</button>
-              <button class="btn" data-scenario="car_alert" type="button">Act 1: Car Alert</button>
-              <button class="btn btn-warn" data-scenario="car_drowsy" type="button">Act 1: Car Drowsy</button>
+              <div class="sim-group-title">1 &middot; Normal &amp; Idle</div>
+              <button class="btn" data-scenario="car_alert" type="button">Car Alert (Open Eyes)</button>
+              <button class="btn" data-scenario="parked" type="button">No Driver (Parked)</button>
             </div>
             <div class="sim-group">
-              <div class="sim-group-title">Act 2 &middot; Ninja Lead</div>
-              <button class="btn btn-warn" data-scenario="ninja_imu" type="button">Act 2: Ninja Lead Mode</button>
-              <button class="btn btn-warn" data-scenario="ninja_drowsy" type="button">Act 2: IMU Head Nod</button>
-              <button class="btn" data-scenario="pothole_rejected" type="button">Act 3: Pothole Rejected</button>
+              <div class="sim-group-title">2 &middot; Drowsy &amp; Distracted</div>
+              <button class="btn btn-warn" data-scenario="car_drowsy" type="button">Drowsy (1.5s Closed)</button>
+              <button class="btn btn-warn" data-scenario="camera_look_away" type="button">Look Away (2s+ Turn)</button>
             </div>
             <div class="sim-group">
-              <div class="sim-group-title">Act 3 &middot; Crash &amp; SOS</div>
-              <button class="btn btn-danger" data-scenario="crash_countdown" type="button">Act 3: Crash 10s Countdown</button>
+              <div class="sim-group-title">3 &middot; Occlusion &amp; Low Light</div>
+              <button class="btn btn-warn" data-scenario="ninja_imu" type="button">Ninja Lead (Sunglasses/Mask)</button>
+              <button class="btn btn-warn" data-scenario="camera_low_light" type="button">Low Light Impaired</button>
+            </div>
+          </div>
+
+          <div class="sim-groups imu-only">
+            <div class="sim-group">
+              <div class="sim-group-title">Phase 2 &middot; IMU Nod</div>
+              <button class="btn btn-warn" data-scenario="ninja_drowsy" type="button">IMU Head Nod</button>
+            </div>
+            <div class="sim-group">
+              <div class="sim-group-title">Phase 2 &middot; Anti-Pothole</div>
+              <button class="btn" data-scenario="pothole_rejected" type="button">Pothole Rejected (3.45G)</button>
+            </div>
+            <div class="sim-group">
+              <div class="sim-group-title">Phase 2 &middot; Crash &amp; SOS</div>
+              <button class="btn btn-danger" data-scenario="crash_countdown" type="button">Crash 10s Countdown</button>
               <button class="btn" data-scenario="cancel" type="button">Cancel / Reset Safe</button>
               <button class="btn btn-danger" data-scenario="crash_sos" type="button">Instant SOS</button>
             </div>
@@ -226,7 +265,7 @@
 
         <section id="activity-section" class="activity-section">
           <div class="section-bar">
-            <h2 class="section-title">Activity &amp; Offline Emergency Log</h2>
+            <h2 class="section-title">Safety Event Activity &amp; Log</h2>
             <button id="clear-log-btn" class="btn" type="button">Clear Log</button>
           </div>
           <div class="table-card">
@@ -235,14 +274,14 @@
                 <tr>
                   <th>Time (ICT)</th>
                   <th>Event / Trigger</th>
-                  <th>Mode &amp; Location</th>
-                  <th>Delivery</th>
-                  <th class="num">Peak G</th>
+                  <th>Details</th>
+                  <th>Status</th>
+                  <th class="num">Metric</th>
                 </tr>
               </thead>
               <tbody id="log-tbody">
                 <tr>
-                  <td colspan="5" class="empty-cell">No emergency incidents recorded yet.</td>
+                  <td colspan="5" class="empty-cell">No safety events or incidents recorded yet.</td>
                 </tr>
               </tbody>
             </table>

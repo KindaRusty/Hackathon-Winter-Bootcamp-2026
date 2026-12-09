@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import time
 import unittest
@@ -171,6 +173,56 @@ class DriveGuardUITests(unittest.TestCase):
         _, snap = self._post_json("/api/mock/scenario", {"scenario": "cancel"})
         self.assertEqual(snap["state"], "NINJA_IMU")
         self.assertFalse(snap["alarm_active"])
+
+    def test_7_camera_look_away_low_light_and_event_log(self) -> None:
+        _, snap = self._post_json("/api/mock/scenario", {"scenario": "camera_look_away"})
+        self.assertEqual(snap["state"], "ALERT")
+        self.assertTrue(snap["vision"]["looking_away"])
+        self.assertTrue(snap["alarm_active"])
+        self.assertTrue(any(ev["event"] == "LOOK_AWAY" for ev in snap["camera_events"]))
+
+        _, snap = self._post_json("/api/mock/scenario", {"scenario": "camera_low_light"})
+        self.assertEqual(snap["state"], "NINJA_IMU")
+        self.assertTrue(snap["vision"]["low_light"])
+        self.assertTrue(any(ev["event"] == "LOW_LIGHT" for ev in snap["camera_events"]))
+
+        _, cleared = self._post_json("/api/logs/clear", {})
+        self.assertEqual(cleared["camera_events"], [])
+
+    def test_8_unoq_main_look_away_and_frame_normalization(self) -> None:
+        main_path = (
+            Path(__file__).resolve().parent.parent
+            / "ArduinoApps"
+            / "driveguard-q"
+            / "python"
+            / "main.py"
+        )
+        spec = importlib.util.spec_from_file_location("driveguard_q_main", main_path)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec is not None and spec.loader is not None
+        spec.loader.exec_module(mod)
+
+        app = mod.DriveGuardApp(ui_port=0, inbox_port=0)
+        app._on_camera_result(
+            {"label": "alert", "confidence": 0.95, "low_light": False, "ts": 1},
+            [("LOOK_AWAY", 1.5)],
+        )
+        self.assertGreater(app._look_away_until, time.monotonic())
+
+        app._on_camera_result(
+            {"label": "alert", "confidence": 0.95, "low_light": False, "ts": 2},
+            [("CAN_SEE", 2.0)],
+        )
+        self.assertEqual(app._look_away_until, 0.0)
+
+        if importlib.util.find_spec("numpy") is not None:
+            import numpy as np
+
+            rgb = np.zeros((2, 2, 3), dtype=np.uint8)
+            rgb[:, :, 0] = 255  # Red channel in RGB
+            bgr = mod._normalize_bgr_frame(rgb, is_rgb=True)
+            self.assertEqual(int(bgr[0, 0, 2]), 255)
+            self.assertEqual(int(bgr[0, 0, 0]), 0)
 
 
 if __name__ == "__main__":
