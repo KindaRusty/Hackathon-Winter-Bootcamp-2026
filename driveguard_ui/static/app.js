@@ -86,9 +86,8 @@
   let alarmTimer = null;
   let activeAlarmKind = null;
   let flashPhase = false;
-  let latestState = "ALERT";
+  const byId = (id) => document.getElementById(id);
   let latestSnap = null;
-  let fullSystemView = true;
 
   function ensureAudioContext() {
     if (!audioCtx) {
@@ -103,36 +102,17 @@
   }
 
   function updateAudioButton() {
-    const btn = document.getElementById("audio-btn");
-    if (btn) {
-      if (audioArmed) {
-        btn.textContent = PAGE === "phone" ? "Audio Armed" : "Audio Alarm Armed";
-        btn.classList.add("btn-armed");
-      } else {
-        btn.textContent = PAGE === "phone" ? "Arm Audio" : "Arm Audio Alarm";
-        btn.classList.remove("btn-armed");
-      }
-    }
-
-    const heroBtn = document.getElementById("hero-action-btn");
-    if (heroBtn) {
-      if (latestState === "CRASH_COUNTDOWN" || latestState === "SOS") {
-        heroBtn.textContent = "I'M OK — CANCEL SOS";
-        heroBtn.className = "btn btn-danger";
-      } else if (audioArmed) {
-        heroBtn.textContent = "Audio Alarm Armed";
-        heroBtn.className = "btn btn-armed";
-      } else {
-        heroBtn.textContent = "Arm Audio Alarm";
-        heroBtn.className = "btn btn-primary";
-      }
-    }
+    const btn = byId("audio-btn");
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", String(audioArmed));
+    btn.textContent = audioArmed ? "Mute alarm" : "Enable alarm";
   }
 
   function armAudio() {
     ensureAudioContext();
     audioArmed = true;
     updateAudioButton();
+    if (latestSnap) syncAlarmLoop(visualState(latestSnap));
   }
 
   function playTone(freq, durationMs, type, gainPeak) {
@@ -160,7 +140,6 @@
       alarmTimer = null;
     }
     activeAlarmKind = null;
-    document.body.classList.remove("alarm-flash");
   }
 
   function syncAlarmLoop(visualState) {
@@ -170,7 +149,7 @@
     else if (visualState === "CRASH_COUNTDOWN") targetKind = "countdown";
     else if (visualState === "SOS") targetKind = "sos";
 
-    if (!targetKind) {
+    if (!audioArmed || !targetKind) {
       stopAlarmLoop();
       return;
     }
@@ -181,7 +160,6 @@
 
     function tick() {
       flashPhase = !flashPhase;
-      document.body.classList.toggle("alarm-flash", flashPhase);
       if (targetKind === "drowsy") {
         playTone(flashPhase ? 980 : 740, 220, "sawtooth", 0.28);
       } else if (targetKind === "look_away") {
@@ -217,7 +195,7 @@
     }
   }
 
-  function buildCountdownRows(num) {
+  function buildCountdownRows(num, total) {
     const clamped = Math.max(0, Math.min(99, Number(num) || 0));
     const text = String(clamped);
     const grid = Array.from({ length: 8 }, function () {
@@ -241,7 +219,7 @@
         }
       }
     }
-    const barCols = Math.min(13, Math.floor((clamped * 13 + 9) / 10));
+    const barCols = Math.min(13, Math.floor((clamped * 13 + total - 1) / total));
     for (let c = 0; c < barCols; c++) {
       grid[7][c] = "#";
     }
@@ -250,13 +228,13 @@
     });
   }
 
-  function renderLedMatrix(visualState, countdown) {
+  function renderLedMatrix(visualState, countdown, total) {
     const container = document.getElementById("led-matrix");
     if (!container) return;
     const rows =
       visualState === "CRASH_COUNTDOWN"
-        ? buildCountdownRows(countdown)
-        : LED_PATTERNS[visualState] || LED_PATTERNS.ALERT;
+        ? buildCountdownRows(countdown, total)
+        : LED_PATTERNS[visualState] || [];
 
     const cells = container.children;
     for (let r = 0; r < 8; r++) {
@@ -273,20 +251,28 @@
   // --- Shared UI Actions ---
   async function postJson(url, payload) {
     armAudio();
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload || {}),
-    });
-    if (!res.ok) return null;
-    const snap = await res.json();
-    renderSnapshot(snap);
-    return snap;
+    const errors = document.querySelectorAll(".action-error");
+    errors.forEach((el) => { el.textContent = ""; });
+    const before = latestSnap;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) throw new Error();
+      const snap = await res.json();
+      // A newer stream message may have arrived while the request was in flight.
+      if (before === latestSnap) renderSnapshot(snap);
+    } catch {
+      errors.forEach((el) => { el.textContent = "Action not confirmed. Check the connection and try again."; });
+    }
   }
 
   function setText(id, value) {
-    const el = document.getElementById(id);
-    if (el) el.textContent = value;
+    const el = byId(id);
+    if (el && el.textContent !== value) el.textContent = value;
   }
 
   function formatLocalTime(isoStr) {
@@ -295,9 +281,13 @@
     return tPart.split("+")[0];
   }
 
+  let previousLog;
   function renderActivityRows(cameraEvents, emergencyLogs) {
     const tbody = document.getElementById("log-tbody");
     if (!tbody) return;
+    const log = JSON.stringify([cameraEvents, emergencyLogs]);
+    if (log === previousLog) return;
+    previousLog = log;
 
     const combined = [];
     (emergencyLogs || []).forEach(function (item) {
@@ -314,10 +304,10 @@
             : "warn",
         badgeText:
           item.telegram_status === "sent"
-            ? "TG SENT"
+            ? "Telegram sent"
             : String(item.telegram_status || "").startsWith("failed")
-            ? "OFFLINE SAVED (TG ERR)"
-            : "OFFLINE SAVED",
+            ? "Saved locally · Telegram error"
+            : "Saved locally",
         metric: Number(item.g_peak || 0).toFixed(2) + " G",
       });
     });
@@ -341,7 +331,7 @@
 
     if (combined.length === 0) {
       tbody.innerHTML =
-        '<tr><td colspan="5" class="empty-cell">No safety events or incidents recorded yet.</td></tr>';
+        '<tr><td colspan="5" >No safety events recorded yet.</td></tr>';
       return;
     }
 
@@ -350,26 +340,26 @@
       const tr = document.createElement("tr");
 
       const tdTime = document.createElement("td");
-      tdTime.className = "tabular";
+      tdTime.dataset.label = "Time (ICT)";
       tdTime.textContent = formatLocalTime(row.time_local);
 
       const tdEvent = document.createElement("td");
-      tdEvent.style.color = "var(--text)";
-      tdEvent.style.fontWeight = "500";
-      tdEvent.textContent = row.title;
+      tdEvent.dataset.label = "Event";
+      tdEvent.textContent = String(row.title).replace(/ALERT/g, "FOCUS");
 
       const tdDetail = document.createElement("td");
+      tdDetail.dataset.label = "Details";
       tdDetail.textContent = row.detail;
 
       const tdStatus = document.createElement("td");
+      tdStatus.dataset.label = "Status";
       const badge = document.createElement("span");
-      badge.className = "status-badge " + row.badgeClass;
-      badge.textContent = row.badgeText;
+      badge.className = "badge " + row.badgeClass;
+      badge.textContent = String(row.badgeText).replace(/ALERT/g, "FOCUS");
       tdStatus.appendChild(badge);
 
       const tdMetric = document.createElement("td");
-      tdMetric.className = "num";
-      tdMetric.style.color = "var(--text)";
+      tdMetric.dataset.label = "Metric";
       tdMetric.textContent = row.metric;
 
       tr.appendChild(tdTime);
@@ -381,316 +371,143 @@
     });
   }
 
-  function updateInsetBanner(visualState, vision, alarmActive) {
-    const badge = document.getElementById("inset-badge");
-    const detail = document.getElementById("inset-detail");
-    if (!badge || !detail) return;
+  const noData = "No data";
+  const safetyLabels = {
+    ALERT: ["Focus", "Normal", "ok"],
+    PARKED: ["Parked", "Idle", "muted"],
+    DROWSY: ["Drowsy", "Warning", "warn"],
+    LOOK_AWAY: ["Distracted", "Warning", "warn"],
+    NINJA_IMU: ["Limited vision", "Warning", "warn"],
+    CRASH_COUNTDOWN: ["SOS countdown", "Emergency", "danger"],
+    SOS: ["SOS", "Emergency", "danger"],
+  };
+  const eyes = {alert: "Eyes open", drowsy: "Eyes closed", ninja_lead: "Occluded", no_driver: "No driver"};
+  const motion = {normal_ride: "Normal riding", idle_parked: "Parked", drowsy_nod: "Head nod", crash_impact: "Impact", helmet_tap: "Helmet tap"};
+  const sources = {phone: "Phone (Wi-Fi)", laptop: "Laptop camera", "laptop-browser": "Laptop browser", usb: "USB camera", none: "No source"};
 
-    if (visualState === "ALERT") {
-      badge.className = "status-badge ok";
-      badge.textContent = vision.calibrating ? "Calibrating" : "Attentive";
-    } else if (visualState === "LOOK_AWAY") {
-      badge.className = "status-badge warn";
-      badge.textContent = "Look Away";
-    } else if (visualState === "DROWSY") {
-      badge.className = "status-badge warn";
-      badge.textContent = "Drowsy Alert";
-    } else if (visualState === "NINJA_IMU") {
-      badge.className = "status-badge warn";
-      badge.textContent = vision.low_light ? "Low Light" : "Occluded";
-    } else if (visualState === "CRASH_COUNTDOWN") {
-      badge.className = "status-badge danger";
-      badge.textContent = "Countdown";
-    } else if (visualState === "SOS") {
-      badge.className = "status-badge danger";
-      badge.textContent = "SOS Active";
-    } else {
-      badge.className = "status-badge muted";
-      badge.textContent = "No Driver";
-    }
-
-    const calTxt = vision.calibrating ? "Calibrating (3s)" : "Calibrated";
-    const alarmTxt = alarmActive ? "Audio Ringing" : "Audio Standby";
-    detail.textContent = calTxt + " · " + alarmTxt;
+  function visualState(snap) {
+    if (snap.has_state === false) return null;
+    return snap.state === "ALERT" && snap.vision?.looking_away ? "LOOK_AWAY" : snap.state;
   }
 
-  function applyBodyClasses(visualState) {
+  function sensorValues(snap, sensor) {
+    const values = snap[sensor] || {};
+    const fields = snap.sensor_fields?.[sensor] ?? Object.keys(values);
+    return Object.fromEntries(fields.map((key) => [key, values[key]]));
+  }
+
+  function measure(value, decimals, unit) {
+    return Number.isFinite(value) ? value.toFixed(decimals) + unit : "—";
+  }
+
+  function setProgress(id, value, max) {
+    const el = byId(id);
+    if (!el) return;
+    el.hidden = !Number.isFinite(value) || !(max > 0);
+    if (!el.hidden) {
+      el.max = max;
+      el.value = value;
+    }
+  }
+
+  function confidence(sensor, value) {
+    const percent = Number.isFinite(value) ? Math.round(value * 100) : null;
+    setText(sensor + "-conf", measure(percent, 0, "%"));
+    setProgress(sensor + "-bar", percent, 100);
+  }
+
+  function renderSensors(vision, imu) {
+    setText("vision-label", eyes[vision.label] || vision.label || noData);
+    confidence("vision", vision.confidence);
+    setText("vision-cal", vision.calibrating == null ? "—" : vision.calibrating ? "Calibrating" : "Ready");
+    const obscured = ["no_driver", "ninja_lead"].includes(vision.label) || vision.low_light;
+    const pose = obscured || vision.looking_away == null ? null : vision.looking_away ? "Looking aside" : "Looking ahead";
+    setText("attn-label", vision.low_light ? "Low light" : obscured ? "Face not visible" : pose || noData);
+    setText("attn-pose", pose || "—");
+    setText("attn-light", vision.low_light == null ? "—" : vision.low_light ? "Low light" : "Normal");
+    setText("imu-label", motion[imu.label] || imu.label || noData);
+    confidence("imu", imu.confidence);
+    setText("imu-gpeak", measure(imu.g_peak, 2, " G"));
+    setText("imu-live", measure(imu.g_live, 2, " G") + " / " + measure(imu.gyro_dps, 0, "°/s"));
+    setText("imu-tilt", measure(imu.tilt_deg, 1, "°"));
+    setText("imu-link", imu.connected == null ? "—" : !imu.connected ? "Not connected" :
+      Number.isFinite(imu.sample_hz) ? imu.sample_hz + " Hz" : "Connected");
+    setText("imu-stage", imu.post_impact_still ? "Confirmed" : imu.verifying_crash ? "Verifying" :
+      imu.post_impact_still === false || imu.verifying_crash === false ? "Ready" : "—");
+  }
+
+  function renderCountdown(snap, previousState) {
+    const active = snap.state === "CRASH_COUNTDOWN";
+    const total = snap.countdown_total ?? 10;
+    const reset = byId("reset-btn");
+    reset?.classList.toggle("hidden", snap.state !== "SOS");
     if (PAGE === "phone") {
-      document.body.className = "state-" + visualState;
+      byId("phone-countdown-box")?.classList.toggle("hidden", !active);
+      setText("phone-countdown-num", snap.countdown ?? "—");
+      setProgress("phone-countdown-bar", snap.countdown, total);
+      if (active && previousState !== snap.state) byId("phone-cancel-btn")?.focus();
       return;
     }
-    const scopeClass = fullSystemView ? "view-full" : "view-camera";
-    document.body.className = scopeClass + " state-" + visualState;
-  }
-
-  function syncScopeButtons() {
-    const btn = document.getElementById("toggle-full-btn");
-    const sideBtn = document.getElementById("sidebar-full-btn");
-    if (btn) {
-      btn.textContent = fullSystemView
-        ? "Switch to Camera-Only View"
-        : "Show Full Fusion (IMU & SOS)";
+    const dialog = byId("crash-overlay");
+    if (!dialog) return;
+    if (!active) {
+      if (dialog.open) dialog.close();
+      return;
     }
-    if (sideBtn) {
-      sideBtn.textContent = fullSystemView
-        ? "Camera-Only View"
-        : "Full Fusion (IMU & SOS)";
-      sideBtn.classList.toggle("active", fullSystemView);
-    }
-    setText("sidebar-scope", fullSystemView ? "FULL FUSION" : "CAMERA-ONLY");
-    setText("scope-badge", fullSystemView ? "FUSE" : "CAM");
-    setText("scope-title", fullSystemView ? "Full Fusion (Vision + IMU)" : "Camera-Only MVP");
-    setText(
-      "scope-sub",
-      fullSystemView ? "2-Stage Crash & Telegram SOS active" : "Drowsy, Look Away & Occlusion"
-    );
-  }
-
-  function formatCameraSource(src) {
-    const s = String(src || "none").toLowerCase();
-    if (s === "phone") return "PHONE (WI-FI)";
-    if (s === "laptop") return "LAPTOP (USB)";
-    if (s === "usb") return "USB CAM";
-    return "STANDBY";
+    setText("overlay-countdown", snap.countdown ?? "—");
+    setProgress("overlay-bar", snap.countdown, total);
+    if (!dialog.open) dialog.showModal();
   }
 
   function renderSnapshot(snap) {
-    if (!snap) return;
+    const previous = latestSnap;
     latestSnap = snap;
-    const state = snap.state || "ALERT";
-    const mode = snap.mode || "CAR";
-    const countdown = Number(snap.countdown ?? 10);
-    const vision = snap.vision || {};
-    const imu = snap.imu || {};
-    const lookingAway = Boolean(vision.looking_away) && state === "ALERT";
-    const visualState = lookingAway ? "LOOK_AWAY" : state;
-    const sourceText = formatCameraSource(snap.camera_source);
-
-    latestState = state;
-    applyBodyClasses(visualState);
-    syncAlarmLoop(visualState);
-    updateAudioButton();
-
-    const modePill = document.getElementById("mode-pill");
-    if (modePill) {
-      modePill.className = "pill mode-" + mode;
-    }
-    if (fullSystemView) {
-      setText("mode-text", mode === "NINJA_IMU" ? "NINJA LEAD · IMU FALLBACK" : "CAR MODE");
-    } else {
-      setText(
-        "mode-text",
-        visualState === "NINJA_IMU"
-          ? "CAMERA OCCLUDED"
-          : visualState === "LOOK_AWAY"
-          ? "DISTRACTED"
-          : "CAMERA ACTIVE"
-      );
-    }
-
-    setText("sidebar-alarm", snap.alarm_active ? "RINGING" : "STANDBY");
-    setText("sidebar-source", sourceText);
-    setText("diag-source", sourceText);
-
-    const imuConnected = Boolean(imu.connected);
-    const imuHz = Number(imu.sample_hz || 0);
-    const imuLiveG = Number(imu.g_live ?? 1.0).toFixed(2);
-    const imuGyro = Math.round(Number(imu.gyro_dps || 0));
-    const imuTilt = Number(imu.tilt_deg || 0).toFixed(1);
-    const imuLinkText = imuConnected ? "LIVE " + imuHz + "Hz" : "STANDBY";
-    setText("sidebar-imu", imuLinkText);
-
-    const tgPill = document.getElementById("tg-status-pill");
-    if (tgPill) {
-      tgPill.textContent = snap.telegram_configured
-        ? "TELEGRAM READY + OFFLINE LOG"
-        : "OFFLINE LOG ONLY";
-    }
-
-    if (PAGE === "dashboard") {
-      const displayTitle =
-        visualState === "LOOK_AWAY"
-          ? "LOOK AWAY"
-          : visualState === "NINJA_IMU" && !fullSystemView
-          ? vision.low_light
-            ? "LOW LIGHT"
-            : "OCCLUDED"
-          : state.replace("_", " ");
-      setText("hero-state", displayTitle);
-      setText("hero-note", snap.status_note || "");
-      setText("alarm-state", snap.alarm_active ? "RINGING" : "STANDBY");
-      setText(
-        "diag-cal",
-        vision.calibrating ? "Baseline: Calibrating (3s)" : "Baseline: Calibrated"
-      );
-      setText(
-        "countdown-inline",
-        state === "CRASH_COUNTDOWN" ? countdown + "s ACTIVE" : state === "SOS" ? "0s EXPIRED" : "10s READY"
-      );
-      setText("led-badge", state === "CRASH_COUNTDOWN" ? countdown + "s" : visualState);
-
-      const potholeBadge = document.getElementById("pothole-badge");
-      if (potholeBadge) {
-        potholeBadge.classList.toggle("hidden", !snap.pothole_rejected);
-      }
-
-      const vConf = Math.round(Number(vision.confidence || 0) * 100);
-      const iConf = Math.round(Number(imu.confidence || 0) * 100);
-      const gPeak = Number(imu.g_peak || 0).toFixed(2);
-      const vLabel = String(vision.label || "alert");
-
-      const eyeStateText =
-        vLabel === "drowsy"
-          ? "Eyes Closed"
-          : vLabel === "ninja_lead"
-          ? "Eyes Covered"
-          : vLabel === "no_driver"
-          ? "No Face"
-          : "Eyes Open";
-      setText("seg-vision", "Agreement " + vConf + "%");
-      setText("seg-eye", eyeStateText);
-      setText("seg-pose", lookingAway ? "Look Away" : "Pose Forward");
-      setText("seg-light", vision.low_light ? "Low Light" : "Light OK");
-      updateInsetBanner(visualState, vision, snap.alarm_active);
-
-      setText("vision-label", vLabel);
-      setText("vision-conf", vConf + "%");
-      setText("vision-light", eyeStateText.toUpperCase());
-      setText("vision-cal", vision.calibrating ? "Calibrating" : "Ready");
-      const vBar = document.getElementById("vision-bar");
-      if (vBar) vBar.style.width = Math.max(0, Math.min(100, vConf)) + "%";
-
-      const attnGood = !lookingAway && !vision.low_light && vLabel !== "ninja_lead" && vLabel !== "no_driver";
-      setText(
-        "attn-pill",
-        lookingAway ? "LOOK AWAY" : vision.low_light ? "LOW LIGHT" : vLabel === "ninja_lead" ? "OCCLUDED" : "FORWARD"
-      );
-      setText(
-        "attn-label",
-        lookingAway ? "looking_away" : vision.low_light ? "low_light" : vLabel === "ninja_lead" ? "occluded" : "clear_view"
-      );
-      setText("attn-conf", attnGood ? "OK" : "ALERT");
-      setText("attn-pose", lookingAway ? "Distracted" : "Forward");
-      setText("attn-light", vision.low_light ? "Low Light" : "Normal");
-      const attnBar = document.getElementById("attn-bar");
-      if (attnBar) {
-        attnBar.style.width = attnGood ? "100%" : "45%";
-      }
-
-      const imuLinkEl = document.getElementById("imu-link");
-      if (imuLinkEl) {
-        imuLinkEl.textContent = imuLinkText;
-        imuLinkEl.className = imuConnected ? "pill mode-CAR" : "pill";
-      }
-      setText("imu-label", imu.label || "unknown");
-      setText("imu-conf", iConf + "%");
-      setText("imu-gpeak", gPeak + " G");
-      setText("imu-live", imuLiveG + " G · " + imuGyro + "°/s");
-      setText("imu-tilt", imuTilt + "°");
-      setText(
-        "imu-still",
-        imu.post_impact_still
-          ? "STILL / TILTED"
-          : imu.verifying_crash
-          ? "VERIFYING"
-          : imu.label === "idle_parked"
-          ? "PARKED"
-          : "MOVING"
-      );
-      setText(
-        "imu-stage",
-        imu.post_impact_still
-          ? "STAGE 2 LOCKED"
-          : imu.verifying_crash
-          ? "VERIFYING STILLNESS"
-          : "ARMED"
-      );
-      const iBar = document.getElementById("imu-bar");
-      if (iBar) iBar.style.width = Math.max(0, Math.min(100, iConf)) + "%";
-
-      renderLedMatrix(visualState, countdown);
-      renderActivityRows(snap.camera_events || [], snap.emergency_log || []);
-
-      const overlay = document.getElementById("crash-overlay");
-      if (overlay) {
-        overlay.classList.toggle("hidden", state !== "CRASH_COUNTDOWN");
-      }
-      setText("overlay-countdown", String(countdown));
-      setText(
-        "overlay-info",
-        "Peak Impact: " + gPeak + " G — Tap below if you are safe."
-      );
-      const oBar = document.getElementById("overlay-bar");
-      if (oBar) {
-        oBar.style.width = Math.max(0, Math.min(100, (countdown / 10) * 100)) + "%";
-      }
-    } else if (PAGE === "phone") {
-      setText(
-        "phone-kicker",
-        mode === "NINJA_IMU" ? "Rider Safety Status" : "Driver Safety Status"
-      );
-      setText(
-        "phone-state",
-        visualState === "LOOK_AWAY" ? "LOOK AWAY" : state.replace("_", " ")
-      );
-      setText("phone-note", snap.status_note || "");
-      setText("phone-vision", vision.label || "alert");
-      setText(
-        "phone-imu",
-        imuConnected
-          ? (imu.label || "normal_ride") + " (" + imuLiveG + "G)"
-          : imu.label || "standby"
-      );
-      setText("phone-source", sourceText);
-      updatePhoneCameraHint(snap.https_port);
-
-      const cdBox = document.getElementById("phone-countdown-box");
-      const cancelBtn = document.getElementById("phone-cancel-btn");
-      const resetBtn = document.getElementById("phone-reset-btn");
-
-      if (cdBox) cdBox.classList.toggle("hidden", state !== "CRASH_COUNTDOWN");
-      if (cancelBtn) cancelBtn.classList.toggle("hidden", state !== "CRASH_COUNTDOWN");
-      if (resetBtn) resetBtn.classList.toggle("hidden", state !== "SOS");
-
-      setText("phone-countdown-num", String(countdown));
-      const pBar = document.getElementById("phone-countdown-bar");
-      if (pBar) {
-        pBar.style.width = Math.max(0, Math.min(100, (countdown / 10) * 100)) + "%";
-      }
-    }
+    const vision = sensorValues(snap, "vision");
+    const imu = sensorValues(snap, "imu");
+    const state = snap.has_state === false ? null : snap.state;
+    const visual = visualState(snap);
+    const [title, badge, tone] = safetyLabels[visual] || ["Waiting for signal", "Waiting for data", "muted"];
+    document.body.dataset.tone = tone;
+    setText("hero-state", title);
+    setText("hero-note", state ? snap.status_note || "" : "No data from the monitoring system yet.");
+    setText("state-badge", badge);
+    if (byId("state-badge")) byId("state-badge").className = "badge " + tone;
+    setText("mode-text", state ? (snap.mode === "NINJA_IMU" ? "IMU monitoring" : "Car mode") : "—");
+    setText("diag-source", sources[snap.camera_source] || snap.camera_source || noData);
+    setText("tg-status-pill", snap.telegram_configured ? "Telegram + local log" : "Local log only");
+    byId("pothole-badge")?.classList.toggle("hidden", !snap.pothole_rejected);
+    syncAlarmLoop(visual);
+    renderSensors(vision, imu);
+    renderCountdown(snap, previous?.state);
+    renderLedMatrix(visual, snap.countdown, snap.countdown_total || 10);
+    renderActivityRows(snap.camera_events, snap.emergency_log);
+    if (PAGE === "phone" && (!previous || previous.https_port !== snap.https_port)) updatePhoneCameraHint(snap.https_port);
   }
 
   // --- Phone Browser Camera Streaming (/phone -> POST /api/frame) ---
   let phoneStream = null;
   let phoneStreaming = false;
-  let phoneCanvas = null;
-  let phoneCtx = null;
+  let phoneUpload = null;
 
   function updatePhoneCameraHint(httpsPort) {
-    const hint = document.getElementById("phone-cam-hint");
-    if (!hint) return;
-    const isSecure =
-      window.isSecureContext ||
-      window.location.protocol === "https:" ||
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1";
-    if (!isSecure && httpsPort) {
-      const httpsUrl =
-        "https://" + window.location.hostname + ":" + httpsPort + "/phone";
-      hint.innerHTML =
-        'Mobile browsers require HTTPS for camera access. Open <a class="inline-link" href="' +
-        httpsUrl +
-        '">' +
-        httpsUrl +
-        "</a> and accept the local certificate.";
-      hint.classList.remove("hidden");
-    } else if (!phoneStreaming) {
-      hint.classList.add("hidden");
+    const hint = byId("phone-cam-hint");
+    if (!hint || window.isSecureContext) return;
+    hint.textContent = "Phone camera needs HTTPS.";
+    if (httpsPort) {
+      const url = new URL("/phone", window.location.href);
+      url.protocol = "https:";
+      url.port = httpsPort;
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.textContent = "Open HTTPS connection";
+      hint.append(" ", link);
     }
+    hint.classList.remove("hidden");
   }
 
   function stopPhoneCamera() {
     phoneStreaming = false;
+    phoneUpload?.abort();
     if (phoneStream) {
       phoneStream.getTracks().forEach(function (track) {
         track.stop();
@@ -705,48 +522,41 @@
       video.classList.add("hidden");
     }
     if (btn) {
-      btn.textContent = "Start Phone Camera";
-      btn.className = "btn btn-primary btn-block";
+      btn.textContent = "Start camera";
     }
     if (status) {
-      status.textContent = "CAMERA OFF";
-      status.className = "pill";
+      status.textContent = "Off";
+      status.classList.remove("ok");
     }
   }
 
-  async function pumpPhoneFrames() {
-    const video = document.getElementById("phone-video");
-    const status = document.getElementById("phone-cam-status");
-    if (!phoneCanvas) {
-      phoneCanvas = document.createElement("canvas");
-      phoneCanvas.width = 640;
-      phoneCanvas.height = 480;
-      phoneCtx = phoneCanvas.getContext("2d");
-    }
+  async function pumpBrowserFrames(video, source, signal, onStatus) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext("2d");
     let sent = 0;
-    while (phoneStreaming && video) {
+    while (!signal.aborted) {
       const started = performance.now();
-      if (video.readyState >= 2 && video.videoWidth > 0 && phoneCtx) {
-        phoneCtx.drawImage(video, 0, 0, 640, 480);
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        context.drawImage(video, 0, 0, 640, 480);
         const blob = await new Promise(function (resolve) {
-          phoneCanvas.toBlob(resolve, "image/jpeg", 0.72);
+          canvas.toBlob(resolve, "image/jpeg", 0.72);
         });
-        if (blob && phoneStreaming) {
+        if (blob && !signal.aborted) {
           try {
             const res = await fetch("/api/frame", {
               method: "POST",
               headers: {
                 "Content-Type": "image/jpeg",
-                "X-Camera-Source": "phone",
+                "X-Camera-Source": source,
               },
               body: blob,
+              signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
             });
-            if (res.ok) {
-              sent += 1;
-              if (status) status.textContent = "LIVE · " + sent + "f";
-            }
+            if (!signal.aborted) onStatus(res.ok ? ++sent : null);
           } catch (_err) {
-            if (status) status.textContent = "RETRYING";
+            if (!signal.aborted) onStatus(null);
           }
         }
       }
@@ -766,17 +576,11 @@
     const status = document.getElementById("phone-cam-status");
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (hint) {
-        const httpsPort = (latestSnap && latestSnap.https_port) || 8443;
-        const httpsUrl =
-          "https://" + window.location.hostname + ":" + httpsPort + "/phone";
-        hint.innerHTML =
-          'Camera API blocked over plain HTTP. Open <a class="inline-link" href="' +
-          httpsUrl +
-          '">' +
-          httpsUrl +
-          "</a> and tap Continue.";
+      if (window.isSecureContext && hint) {
+        hint.textContent = "This browser does not support camera access.";
         hint.classList.remove("hidden");
+      } else {
+        updatePhoneCameraHint(latestSnap?.https_port);
       }
       return;
     }
@@ -797,20 +601,22 @@
       }
       phoneStreaming = true;
       if (btn) {
-        btn.textContent = "Stop Phone Camera";
-        btn.className = "btn btn-danger btn-block";
+        btn.textContent = "Stop camera";
       }
       if (status) {
-        status.textContent = "STREAMING";
-        status.className = "pill mode-CAR";
+        status.textContent = "Streaming";
+        status.classList.add("ok");
       }
       if (hint) hint.classList.add("hidden");
-      pumpPhoneFrames();
+      phoneUpload = new AbortController();
+      pumpBrowserFrames(video, "phone", phoneUpload.signal, function (sent) {
+        if (status) status.textContent = sent === null ? "Retrying" : "Streaming · " + sent + " frames";
+      });
     } catch (err) {
       stopPhoneCamera();
       if (hint) {
         hint.textContent =
-          "Camera permission denied or unavailable (" + (err && err.message ? err.message : err) + ").";
+          "Cannot open camera (" + (err && err.message ? err.message : err) + ").";
         hint.classList.remove("hidden");
       }
     }
@@ -818,82 +624,65 @@
 
   // --- SSE + Polling Fallback ---
   let pollTimer = null;
+  let transportGeneration = 0;
+
+  function connection(label, stale = false) {
+    setText("conn-pill", label);
+    if (stale) {
+      setText("state-badge", latestSnap?.has_state ? "Last data" : "Waiting for data");
+      const badge = byId("state-badge");
+      if (badge) badge.className = "badge warn";
+    }
+    document.querySelectorAll(".connection-note").forEach((note) => {
+      note.classList.toggle("hidden", !stale);
+      const message = stale && latestSnap
+        ? "Disconnected · Last data at " + new Date(latestSnap.updated_ts * 1000).toLocaleTimeString("en-GB")
+        : "No data received. Reconnecting…";
+      if (stale && note.textContent !== message) note.textContent = message;
+    });
+  }
+
+  async function poll(generation) {
+    const previous = latestSnap;
+    try {
+      const res = await fetch("/api/state", { cache: "no-store", signal: AbortSignal.timeout(3500) });
+      if (!res.ok) throw new Error();
+      const snap = await res.json();
+      if (generation !== transportGeneration) return;
+      if (previous === latestSnap) renderSnapshot(snap);
+      connection("Updating · HTTP");
+    } catch {
+      if (generation === transportGeneration) connection("Disconnected", true);
+    }
+    if (generation === transportGeneration) pollTimer = setTimeout(() => poll(generation), 1000);
+  }
 
   function startFallbackPolling() {
     if (pollTimer !== null) return;
-    pollTimer = setInterval(function () {
-      fetch("/api/state", { cache: "no-store" })
-        .then(function (res) {
-          return res.ok ? res.json() : null;
-        })
-        .then(function (snap) {
-          if (snap) renderSnapshot(snap);
-        })
-        .catch(function () {});
-    }, 1000);
-  }
-
-  function stopFallbackPolling() {
-    if (pollTimer !== null) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
+    pollTimer = 0;
+    poll(++transportGeneration);
   }
 
   function connectEvents() {
-    const connPill = document.getElementById("conn-pill");
-    if (typeof EventSource === "undefined") {
-      if (connPill) connPill.textContent = "POLLING";
-      setText("sidebar-conn", "POLLING");
-      startFallbackPolling();
-      return;
-    }
-
+    startFallbackPolling();
+    if (typeof EventSource === "undefined") return;
     const es = new EventSource("/api/events");
-    es.onopen = function () {
-      if (connPill) connPill.textContent = "LIVE SSE";
-      setText("sidebar-conn", "LIVE SSE");
-      stopFallbackPolling();
+    es.onopen = () => { if (!latestSnap) connection("Waiting for update"); };
+    es.onmessage = (event) => {
+      let snap;
+      try { snap = JSON.parse(event.data); } catch { return; }
+      if (pollTimer !== null) {
+        ++transportGeneration;
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      renderSnapshot(snap);
+      connection("Live · SSE");
     };
-    es.onmessage = function (ev) {
-      try {
-        const snap = JSON.parse(ev.data);
-        renderSnapshot(snap);
-      } catch (_err) {}
-    };
-    es.onerror = function () {
-      if (connPill) connPill.textContent = "RECONNECTING";
-      setText("sidebar-conn", "RETRY");
+    es.onerror = () => {
+      if (pollTimer === null) connection("Reconnecting");
       startFallbackPolling();
     };
-  }
-
-  // --- Section Tabs & Sidebar Nav ---
-  function focusSection(target) {
-    document.querySelectorAll("[data-tab]").forEach(function (el) {
-      el.classList.toggle("active", el.dataset.tab === target);
-    });
-    document.querySelectorAll("[data-nav]").forEach(function (el) {
-      el.classList.toggle("active", el.dataset.nav === target);
-    });
-
-    const simDrawer = document.getElementById("sim-drawer");
-    if (target === "simulator" && simDrawer) {
-      simDrawer.classList.remove("hidden");
-      simDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      return;
-    }
-
-    const sectionMap = {
-      overview: "overview-section",
-      telemetry: "telemetry-section",
-      activity: "activity-section",
-    };
-    const secId = sectionMap[target];
-    const secEl = secId ? document.getElementById(secId) : null;
-    if (secEl) {
-      secEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
   }
 
   // --- Wire Controls ---
@@ -909,61 +698,24 @@
       }
     }
 
-    function toggleFullScope() {
-      fullSystemView = !fullSystemView;
-      syncScopeButtons();
-      if (latestSnap) {
-        renderSnapshot(latestSnap);
-      } else {
-        applyBodyClasses(latestState);
-      }
-    }
-
-    const audioBtn = document.getElementById("audio-btn");
-    if (audioBtn) {
-      audioBtn.addEventListener("click", toggleAudioArm);
-    }
-
-    const heroActionBtn = document.getElementById("hero-action-btn");
-    if (heroActionBtn) {
-      heroActionBtn.addEventListener("click", function () {
-        if (latestState === "CRASH_COUNTDOWN" || latestState === "SOS") {
-          postJson("/api/cancel", { reason: "hero_button" });
-        } else {
-          toggleAudioArm();
-        }
-      });
-    }
-
-    const toggleFullBtn = document.getElementById("toggle-full-btn");
-    if (toggleFullBtn) {
-      toggleFullBtn.addEventListener("click", toggleFullScope);
-    }
-
-    const sidebarFullBtn = document.getElementById("sidebar-full-btn");
-    if (sidebarFullBtn) {
-      sidebarFullBtn.addEventListener("click", toggleFullScope);
-    }
-
-    const toggleSim = document.getElementById("toggle-sim-btn");
-    const simDrawer = document.getElementById("sim-drawer");
-    if (toggleSim && simDrawer) {
-      toggleSim.addEventListener("click", function () {
-        simDrawer.classList.toggle("hidden");
-      });
-    }
-
-    document.querySelectorAll("[data-tab]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        focusSection(btn.dataset.tab);
-      });
+    byId("audio-btn")?.addEventListener("click", toggleAudioArm);
+    byId("crash-overlay")?.addEventListener("cancel", (event) => event.preventDefault());
+    document.querySelectorAll('input[name="scope"]').forEach((input) => {
+      input.addEventListener("change", () => { document.body.dataset.scope = input.value; });
     });
-
-    document.querySelectorAll("[data-nav]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        focusSection(btn.dataset.nav);
-      });
-    });
+    const navLinks = [...document.querySelectorAll("nav a")];
+    if (navLinks.length) {
+      const syncNav = () => {
+        const sections = navLinks.map((link) => byId(link.hash.slice(1)));
+        const current = sections.filter((section) => section.getBoundingClientRect().top < window.innerHeight / 3).pop() || sections[0];
+        navLinks.forEach((link) => {
+          if (link.hash === "#" + current.id) link.setAttribute("aria-current", "location");
+          else link.removeAttribute("aria-current");
+        });
+      };
+      window.addEventListener("scroll", syncNav, { passive: true });
+      syncNav();
+    }
 
     document.querySelectorAll("[data-scenario]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -985,10 +737,10 @@
       });
     }
 
-    const phoneReset = document.getElementById("phone-reset-btn");
+    const phoneReset = byId("reset-btn");
     if (phoneReset) {
       phoneReset.addEventListener("click", function () {
-        postJson("/api/cancel", { reason: "phone_reset" });
+        postJson("/api/cancel", { reason: PAGE === "phone" ? "phone_reset" : "hero_button" });
       });
     }
 
@@ -1019,9 +771,298 @@
     }
   }
 
+  function bindPhoneLocation() {
+    const button = document.getElementById("phone-location-btn");
+    if (!button) return;
+    const status = document.getElementById("phone-location-status");
+    const details = document.getElementById("phone-location-details");
+    const coordinates = document.getElementById("phone-location-coordinates");
+    const map = document.getElementById("phone-location-map");
+    let session = null;
+    let retry = null;
+    let expires = null;
+
+    function showStatus(message) {
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function hideLocation() {
+      clearTimeout(expires);
+      details.hidden = true;
+      coordinates.textContent = "";
+      map.removeAttribute("href");
+    }
+
+    function showLocation(position, remaining) {
+      hideLocation();
+      if (!(remaining > 0)) {
+        showStatus("Location expired. Waiting for a new fix.");
+        return;
+      }
+      const { latitude, longitude, accuracy } = position.coords;
+      const lat = latitude.toFixed(6);
+      const lon = longitude.toFixed(6);
+      coordinates.textContent = `${lat}, ${lon} (±${Math.round(accuracy)} m)`;
+      map.href = `https://www.google.com/maps?q=${lat},${lon}`;
+      details.hidden = false;
+      showStatus("Phone location available for SOS.");
+      expires = setTimeout(function () {
+        hideLocation();
+        showStatus("Location expired. Waiting for a new fix.");
+      }, remaining);
+    }
+
+    function sendLocation(payload) {
+      return fetch("/api/sos/location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: payload.clear === true,
+        signal: AbortSignal.timeout(5000),
+      });
+    }
+
+    function stop(message) {
+      const current = session;
+      session = null;
+      clearTimeout(retry);
+      hideLocation();
+      button.textContent = "Share location for SOS";
+      showStatus(message);
+      if (current) sendLocation({ session: current, clear: true }).catch(function () {});
+    }
+
+    async function refresh(current) {
+      if (session !== current) return;
+      try {
+        const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+          resolve, reject, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+        ));
+        if (session !== current) return;
+        const { latitude, longitude, accuracy } = position.coords;
+        if (accuracy > 250) {
+          showStatus("Waiting for a more accurate phone location.");
+          return;
+        }
+        const response = await sendLocation({ session: current, latitude, longitude, accuracy,
+          timestamp: position.timestamp });
+        if (session !== current) return;
+        if (response.status === 409) {
+          stop("Another phone is sharing location. Stop sharing on that phone and try again.");
+        } else if (response.ok) {
+          const { expires_in_ms } = await response.json();
+          if (session === current) showLocation(position, expires_in_ms);
+        } else {
+          showStatus("The UNO Q did not accept this location fix.");
+        }
+      } catch (error) {
+        if (session !== current) return;
+        if (error.code === 1) {
+          stop("Location permission denied. Allow location access in your browser to share it.");
+        } else {
+          showStatus(error.code === 2 || error.code === 3
+            ? "Current phone location unavailable. Retrying."
+            : "Unable to update the UNO Q. Retrying.");
+        }
+      } finally {
+        if (session === current) retry = setTimeout(() => refresh(current), 15000);
+      }
+    }
+
+    button.addEventListener("click", function () {
+      if (session) {
+        stop("Location sharing is off.");
+        return;
+      }
+      if (window.location.protocol !== "https:" || !window.isSecureContext || !navigator.geolocation) {
+        showStatus("Open the phone page over trusted HTTPS to share location.");
+        return;
+      }
+      session = crypto.randomUUID();
+      button.textContent = "Stop sharing location";
+      showStatus("Waiting for phone location.");
+      refresh(session);
+    });
+    window.addEventListener("pagehide", function () { stop("Location sharing is off."); });
+  }
+
+  function bindCameraPreview() {
+    const preview = document.getElementById("camera-preview");
+    const check = document.getElementById("camera-check-btn");
+    if (!preview || !check) return;
+    const panel = document.getElementById("camera-check-panel");
+    const select = document.getElementById("camera-device");
+    const video = document.getElementById("camera-local-video");
+    const use = document.getElementById("camera-use-btn");
+    const stop = document.getElementById("camera-stop-btn");
+    const image = document.getElementById("camera-preview-image");
+    const status = document.getElementById("camera-preview-status");
+    let stream = null;
+    let upload = null;
+    let uploadFailed = false;
+    let requestId = 0;
+    let checking = false;
+    let frameUrl = null;
+    let busy = false;
+
+    function setStatus(message) {
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function showBoardImage(blob) {
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = blob ? URL.createObjectURL(blob) : null;
+      if (frameUrl) image.src = frameUrl;
+      else image.removeAttribute("src");
+      image.classList.toggle("hidden", !frameUrl);
+    }
+
+    function canShowBoard(request) {
+      return request === requestId && preview.open && !checking;
+    }
+
+    function usesSelectedCamera() {
+      return !upload || latestSnap?.camera_source === "laptop-browser";
+    }
+
+    async function refreshPreview() {
+      const request = requestId;
+      if (!canShowBoard(request) || busy) return;
+      busy = true;
+      let blob = null;
+      try {
+        if (usesSelectedCamera()) {
+          const response = await fetch("/api/camera/preview.jpg", { signal: AbortSignal.timeout(2000) });
+          if (response.ok) blob = await response.blob();
+        }
+      } catch (_err) {
+        // A missed frame is handled by the same waiting state as an idle source.
+      } finally {
+        if (canShowBoard(request)) {
+          showBoardImage(usesSelectedCamera() ? blob : null);
+          if (frameUrl) {
+            setStatus(latestSnap?.vision?.low_light
+              ? "Image too dark to detect eyes. Check the lens cover or pick another camera."
+              : "Showing the image received by UNO Q.");
+          } else {
+            setStatus(uploadFailed ? "Could not send frames to UNO Q. Retrying…" : "Waiting for image");
+          }
+        }
+        setTimeout(function () {
+          busy = false;
+          refreshPreview();
+        }, 125);
+      }
+    }
+
+    function releaseCamera() {
+      requestId += 1;
+      upload?.abort();
+      upload = null;
+      uploadFailed = false;
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+      video.srcObject = null;
+      video.classList.add("hidden");
+      select.disabled = true;
+      use.disabled = true;
+    }
+
+    async function openCamera(deviceId) {
+      releaseCamera();
+      checking = true;
+      showBoardImage(null);
+      const request = requestId;
+      panel.classList.remove("hidden");
+      check.setAttribute("aria-expanded", "true");
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus("Open the dashboard via localhost or HTTPS to use the camera.");
+        return;
+      }
+      setStatus("Waiting for camera permission.");
+      try {
+        const next = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            width: { ideal: 640 }, height: { ideal: 480 },
+            ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          },
+        });
+        if (request !== requestId) {
+          next.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = next;
+        const track = stream.getVideoTracks()[0];
+        track.addEventListener("ended", function () {
+          if (request !== requestId) return;
+          releaseCamera();
+          setStatus("Camera disconnected. Check the connection or pick another device.");
+        });
+        video.srcObject = stream;
+        video.classList.remove("hidden");
+        video.play().catch(function () {});
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (request !== requestId) return;
+        const cameras = devices.filter((device) => device.kind === "videoinput");
+        select.replaceChildren(...cameras.map((device, index) =>
+          new Option(device.label || "Camera " + (index + 1), device.deviceId)));
+        select.value = track.getSettings().deviceId || deviceId || cameras[0]?.deviceId || "";
+        select.disabled = cameras.length === 0;
+        use.disabled = false;
+        setStatus("Previewing. Choose Use this camera to send frames to UNO Q.");
+      } catch (error) {
+        if (request !== requestId) return;
+        releaseCamera();
+        select.disabled = select.options.length === 0;
+        setStatus(error.name === "NotAllowedError" || error.name === "SecurityError"
+          ? "Camera permission denied. Allow it in the browser and try again."
+          : "Camera unavailable. Close other apps using it, check the lens cover or pick another device.");
+      }
+    }
+
+    check.addEventListener("click", function () { return openCamera(select.value); });
+    select.addEventListener("change", function () { return openCamera(select.value); });
+    use.addEventListener("click", function () {
+      if (!stream || upload) return;
+      upload = new AbortController();
+      checking = false;
+      video.classList.add("hidden");
+      use.disabled = true;
+      setStatus("Waiting for frames from the selected camera.");
+      stop.focus();
+      refreshPreview();
+      pumpBrowserFrames(video, "laptop-browser", upload.signal, function (sent) {
+        uploadFailed = sent === null;
+      });
+    });
+    stop.addEventListener("click", function () {
+      releaseCamera();
+      checking = false;
+      panel.classList.add("hidden");
+      check.setAttribute("aria-expanded", "false");
+      check.focus();
+      setStatus("Browser camera stopped.");
+      refreshPreview();
+    });
+    window.addEventListener("pagehide", releaseCamera);
+    preview.addEventListener("toggle", function () {
+      if (preview.open) refreshPreview();
+      else showBoardImage(null);
+    });
+    // Auto-start: open the browser camera and stream it to UNO Q as soon as the page loads.
+    if (preview.open && !window.__DG_NO_AUTOCAM) {
+      openCamera("").then(function () {
+        if (stream && !upload) use.click();
+      });
+    }
+  }
+
   initLedMatrix();
-  syncScopeButtons();
   bindEvents();
+  bindCameraPreview();
+
+  bindPhoneLocation();
   fetch("/api/state", { cache: "no-store" })
     .then(function (res) {
       return res.ok ? res.json() : null;

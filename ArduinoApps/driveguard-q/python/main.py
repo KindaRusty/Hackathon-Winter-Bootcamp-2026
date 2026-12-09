@@ -96,6 +96,8 @@ class MultiSourceCamera:
         self._phone_ts = -1e9
         self._phone_source = "phone"
         self._primary_ts = -1e9
+        self._preview_frame: Any = None
+        self._preview_ts = -1e9
 
     def set_primary(self, primary_capture: Callable[[], Any] | None, primary_name: str = "laptop") -> None:
         with self._lock:
@@ -120,9 +122,11 @@ class MultiSourceCamera:
     def capture(self) -> Any:
         now = self._clock()
         with self._lock:
-            if now - self._phone_ts <= self._phone_ttl_s and self._phone_frame is not None:
+            if now - self._phone_ts <= self._phone_ttl_s:
                 frame = self._phone_frame
                 self._phone_frame = None
+                if frame is not None:
+                    self._preview_frame, self._preview_ts = frame, now
                 return frame
             primary = self._primary_capture
             primary_name = self._primary_name
@@ -132,10 +136,22 @@ class MultiSourceCamera:
             if frame is not None:
                 now_after = self._clock()
                 with self._lock:
-                    if now_after - self._phone_ts > self._phone_ttl_s:
-                        self._primary_ts = now_after
+                    if now_after - self._phone_ts <= self._phone_ttl_s:
+                        return None
+                    self._preview_frame, self._preview_ts = frame, now_after
+                    self._primary_ts = now_after
                 return frame
         return None
+
+    def preview_jpeg(self) -> bytes | None:
+        with self._lock:
+            if self._preview_frame is None or self._clock() - self._preview_ts > 2:
+                return None
+            frame = self._preview_frame
+        import cv2
+
+        ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+        return jpeg.tobytes() if ok else None
 
     @property
     def active_source(self) -> str:
@@ -256,6 +272,7 @@ class DriveGuardApp:
             https_port=https_port,
             on_cancel=self._on_cancel, on_state_change=self._on_ui_state,
             on_frame=self._on_phone_frame,
+            get_preview=self.camera_mux.preview_jpeg,
         )
         self.inbox_port = inbox_port
         self._inbox: socketserver.ThreadingTCPServer | None = None

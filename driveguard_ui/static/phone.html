@@ -1,14 +1,18 @@
-<!DOCTYPE html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DriveGuard Q — Phone Camera &amp; Cancel UI</title>
+  <title>DriveGuard Q · Phone screen</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body class="state-ALERT" data-page="phone">
-  <div class="phone-shell">
-    <header class="card" style="padding: 14px 16px;">
+<body data-page="phone">
+  <header class="mast"><div class="mast-inner">
+    <a class="brand" href="/"><i aria-hidden="true"></i>DriveGuard Q</a>
+    <a class="phone-link" href="/">Overview <span aria-hidden="true">↗</span></a>
+  </div></header>
+  <main class="handset">
+    <section class="card" style="padding: 14px 16px;">
       <div class="card-header" style="margin-bottom: 10px;">
         <strong>DriveGuard Q</strong>
         <span id="conn-pill" class="pill">CONNECTING</span>
@@ -20,7 +24,7 @@
         </span>
         <button id="audio-btn" class="btn" type="button">Arm Audio</button>
       </div>
-    </header>
+    </section>
 
     <section class="card phone-cam-card">
       <div class="card-header" style="margin-bottom: 0;">
@@ -34,40 +38,45 @@
       <div id="phone-cam-hint" class="phone-hint hidden"></div>
     </section>
 
-    <section class="card phone-status-box">
-      <div id="phone-kicker" class="card-kicker">Driver Safety Status</div>
-      <h1 id="phone-state" class="hero-state hero-state-accent" style="font-size: 2.3rem;">ALERT</h1>
-      <p id="phone-note" class="hero-note">Monitoring active</p>
-
-      <div id="phone-countdown-box" class="hidden" style="display: grid; gap: 12px;">
-        <div id="phone-countdown-num" class="countdown-num">10</div>
-        <div class="bar-track" style="height: 12px; margin-bottom: 0;">
-          <div id="phone-countdown-bar" class="bar-fill" style="width: 100%; background: #ef4444;"></div>
-        </div>
+    <section class="card phone-cam-card" aria-labelledby="phone-location-title">
+      <h2 id="phone-location-title" class="card-kicker">SOS Location</h2>
+      <p class="phone-hint">While this page is open, DriveGuard can use your phone’s location in SOS and test messages to the configured Telegram chat.</p>
+      <button id="phone-location-btn" class="btn btn-block" type="button" aria-describedby="phone-location-status">
+        Share location for SOS
+      </button>
+      <p id="phone-location-status" class="phone-hint" role="status">Location sharing is off.</p>
+      <div id="phone-location-details" hidden>
+        <p id="phone-location-coordinates" class="tabular"></p>
+        <a id="phone-location-map" class="btn btn-block" target="_blank" rel="noopener noreferrer">Open in Maps</a>
       </div>
-
-      <button id="phone-cancel-btn" class="btn btn-cancel-huge hidden" type="button">
-        I'M OK — CANCEL SOS
-      </button>
-
-      <button id="phone-reset-btn" class="btn hidden" type="button">
-        Reset After SOS (Demo)
-      </button>
     </section>
 
-    <footer class="card" style="padding: 14px 16px; display: grid; gap: 12px;">
-      <div class="kv-list" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-        <div class="kv-item"><span>Vision</span><span id="phone-vision">alert</span></div>
-        <div class="kv-item"><span>IMU</span><span id="phone-imu">standby</span></div>
-        <div class="kv-item"><span>Source</span><span id="phone-source">STANDBY</span></div>
+    <section class="card safety" aria-labelledby="hero-state">
+      <div class="card-line"><p class="eyebrow">Driver status</p><span id="state-badge" class="badge">Waiting for data</span></div>
+      <div class="readout"><h1 id="hero-state" role="status">Waiting for signal</h1>
+        <div id="phone-countdown-box" class="hidden">
+          <div class="seconds"><strong id="phone-countdown-num">—</strong> seconds</div>
+          <progress id="phone-countdown-bar" max="10" aria-label="Time remaining" hidden></progress>
+          <button id="phone-cancel-btn" class="urgent">I'm OK · Cancel SOS</button>
+        </div>
+        <button id="reset-btn" class="urgent hidden">Reset after SOS</button>
+        <p id="hero-note">No data from the monitoring system yet.</p>
       </div>
-      <div class="inset-banner" style="padding: 10px 12px;">
-        <span id="tg-status-pill" class="status-badge muted">OFFLINE LOG ONLY</span>
-        <a class="btn" href="/">Full Dashboard</a>
-      </div>
-    </footer>
-  </div>
-
+      <p class="connection-note hidden" role="status"></p><p class="action-error" role="alert"></p>
+      <div class="card-line ruled"><button id="audio-btn" class="solid" aria-pressed="false">Enable alarm</button><span id="conn-pill" role="status">Connecting</span></div>
+    </section>
+    <section class="card"><div class="card-line"><h2>Phone camera</h2><span id="phone-cam-status" class="badge">Off</span></div>
+      <video id="phone-video" class="hidden" aria-label="Phone camera" playsinline muted autoplay></video>
+      <button id="phone-cam-btn" class="camera-toggle">Start camera</button><p id="phone-cam-hint" role="status" class="hidden"></p>
+    </section>
+    <section class="card"><h2>Device signals</h2>
+      <dl class="facts"><div><dt>Mode</dt><dd id="mode-text">—</dd></div>
+        <div><dt>Vision</dt><dd id="vision-label">No data</dd></div>
+        <div><dt>IMU</dt><dd id="imu-label">No data</dd></div>
+        <div><dt>Camera source</dt><dd id="diag-source">—</dd></div>
+        <div><dt>SOS alerts</dt><dd id="tg-status-pill">—</dd></div></dl>
+    </section>
+  </main>
   <script src="/static/app.js"></script>
 </body>
 </html>

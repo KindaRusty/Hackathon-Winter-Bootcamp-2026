@@ -27,6 +27,7 @@ VALID_STATES = frozenset(
     {"PARKED", "ALERT", "DROWSY", "NINJA_IMU", "CRASH_COUNTDOWN", "SOS"}
 )
 VALID_MODES = frozenset({"CAR", "NINJA_IMU"})
+PHONE_LOCATION_MAX_AGE_S = 60
 
 
 def _default_state() -> dict[str, Any]:
@@ -76,6 +77,7 @@ class DriveGuardServer:
         https_port: int | None = None,
         cert_dir: Path | str | None = None,
         on_frame: Callable[[bytes, str], None] | None = None,
+        get_preview: Callable[[], bytes | None] | None = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -86,13 +88,20 @@ class DriveGuardServer:
         self.https_port = https_port
         self.cert_dir = cert_dir
         self.on_frame = on_frame
+        self.get_preview = get_preview
 
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._state: dict[str, Any] = _default_state()
+        # Keep legacy defaults for the fusion engine. The UI presents only fields
+        # supplied by a producer (including the simulator).
+        self._sensor_fields: dict[str, set[str]] = {"vision": set(), "imu": set()}
+        self._has_state = False
+        self._countdown_total = 10
         self._previous_safe_state = "ALERT"
         self._countdown_gen = 0
         self._sos_dispatched = False
+        self._phone_location: tuple[str, float, str | None] | None = None
         self._version = 0
         self._camera_events: deque[dict[str, Any]] = deque(maxlen=25)
         self._last_camera_sig: tuple[str, str, bool, bool, str] | None = (
@@ -138,6 +147,9 @@ class DriveGuardServer:
         with self._lock:
             current = {
                 **self._state,
+                "has_state": self._has_state,
+                "sensor_fields": {k: sorted(v) for k, v in self._sensor_fields.items()},
+                "countdown_total": self._countdown_total,
                 "vision": dict(self._state["vision"]),
                 "imu": dict(self._state["imu"]),
             }
@@ -164,8 +176,51 @@ class DriveGuardServer:
             except Exception:
                 pass
 
+    def _update_phone_location(self, body: dict[str, Any]) -> int | None:
+        session = body.get("session")
+        if not isinstance(session, str) or len(session) != 36 or uuid.UUID(session).version != 4:
+            raise ValueError("Invalid location sharing session")
+        clear = body.get("clear") is True
+        location = None
+        age = 0.0
+        if not clear:
+            latitude, longitude, accuracy, captured_ms = (
+                body.get(key) for key in ("latitude", "longitude", "accuracy", "timestamp")
+            )
+            now_ms = time.time() * 1000
+            if not all(type(value) in (int, float) for value in (latitude, longitude, accuracy, captured_ms)):
+                raise ValueError("Invalid location fix")
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180 and 0 < accuracy <= 250):
+                raise ValueError("Invalid or imprecise location fix")
+            if not (now_ms - PHONE_LOCATION_MAX_AGE_S * 1000 < captured_ms <= now_ms + 5000):
+                raise ValueError("Location fix is stale or the phone clock is out of sync")
+            age = max(0.0, (now_ms - captured_ms) / 1000)
+            location = f"https://www.google.com/maps?q={latitude:.6f},{longitude:.6f} (phone, ±{accuracy:.0f} m)"
+
+        remaining_s = PHONE_LOCATION_MAX_AGE_S - age
+        with self._lock:
+            now = time.monotonic()
+            if self._phone_location is not None:
+                owner, expires, previous = self._phone_location
+                if now < expires and ((previous is not None and session != owner)
+                                      or (previous is None and session == owner and not clear)):
+                    return None
+            # A cleared session briefly remains invalid so a delayed upload cannot restore it.
+            self._phone_location = (session, now + remaining_s, location)
+        return 0 if clear else int(remaining_s * 1000)
+
+    def _sos_location(self) -> dict[str, str]:
+        with self._lock:
+            if self._phone_location is not None:
+                _, expires, location = self._phone_location
+                if time.monotonic() >= expires:
+                    self._phone_location = None
+                elif location:
+                    return {"location": "Phone location shared with SOS recipient", "phone_location": location}
+        return {"location": "Current location unavailable"}
+
     def _dispatch_sos_async_or_sync(self, incident: dict[str, Any]) -> None:
-        self.notifier.trigger_sos(incident, is_test=False)
+        self.notifier.trigger_sos({**incident, **self._sos_location()}, is_test=False)
         with self._lock:
             self._notify_listeners_locked()
 
@@ -259,6 +314,11 @@ class DriveGuardServer:
             status_note = str(payload.get("status_note", default_note))
 
             was_pothole = bool(self._state.get("pothole_rejected", False))
+            self._record_sensor_fields_locked(payload)
+            if "state" in payload:
+                self._has_state = True
+            if new_state == "CRASH_COUNTDOWN" and self._state["state"] != new_state:
+                self._countdown_total = countdown
             self._state.update(
                 {
                     "state": new_state,
@@ -313,8 +373,21 @@ class DriveGuardServer:
         self._emit_state_callback(state_copy)
         return self.get_snapshot()
 
+    def _record_sensor_fields_locked(self, payload: dict[str, Any]) -> None:
+        for sensor, fields in self._sensor_fields.items():
+            values = payload.get(sensor)
+            if isinstance(values, dict):
+                if sensor == "vision" and payload.get("camera_source") == "none":
+                    fields.clear()
+                elif sensor == "imu" and values.get("connected") is False:
+                    fields.clear()
+                    fields.add("connected")
+                else:
+                    fields.update(values)
+
     def _merge_sensor_fields(self, payload: dict[str, Any]) -> None:
         with self._lock:
+            self._record_sensor_fields_locked(payload)
             if isinstance(payload.get("vision"), dict):
                 self._state["vision"].update(payload["vision"])
             if isinstance(payload.get("imu"), dict):
@@ -326,7 +399,7 @@ class DriveGuardServer:
     def _default_note_for(state: str, mode: str) -> str:
         notes = {
             "PARKED": "Vehicle parked — monitoring idle",
-            "ALERT": "Car Mode active — driver alert",
+            "ALERT": "Car Mode active — driver focused",
             "DROWSY": "Drowsiness detected — wake-up alarm active",
             "NINJA_IMU": "Ninja Lead Mode — Modulino IMU monitoring active",
             "CRASH_COUNTDOWN": "2-stage crash detected — cancel within countdown",
@@ -348,6 +421,9 @@ class DriveGuardServer:
         interval = float(tick_interval) if tick_interval is not None else self.tick_interval
 
         with self._lock:
+            self._has_state = True
+            self._countdown_total = total_seconds
+            self._sensor_fields["imu"].update(("label", "g_peak", "post_impact_still"))
             if self._state["state"] in {"PARKED", "ALERT", "NINJA_IMU"}:
                 self._previous_safe_state = self._state["state"]
             elif self._state["state"] == "DROWSY":
@@ -472,6 +548,10 @@ class DriveGuardServer:
             imu["label"] = "idle_parked" if restore_state == "PARKED" else "normal_ride"
             imu["post_impact_still"] = False
             imu["g_peak"] = 1.02
+            # The reset values above are internal defaults, not new measurements.
+            self._sensor_fields["imu"].difference_update(
+                ("label", "g_peak", "post_impact_still", "confidence")
+            )
 
             self._state.update(
                 {
@@ -515,6 +595,7 @@ class DriveGuardServer:
                 "vision": current["vision"],
                 "imu": current["imu"],
                 "source": "manual_test",
+                **self._sos_location(),
             },
             is_test=True,
         )
@@ -664,9 +745,9 @@ class DriveGuardServer:
                     "state": "ALERT",
                     "mode": "CAR",
                     "countdown": 10,
-                    "vision": {"label": "alert", "confidence": 0.97, "low_light": False},
+                    "vision": {"label": "alert", "confidence": 0.97, "low_light": False, "looking_away": False},
                     "imu": {"label": "normal_ride", "confidence": 0.94, "g_peak": 1.01, "post_impact_still": False},
-                    "status_note": "Act 1: Car Mode — Driver alert & eyes open",
+                    "status_note": "Act 1: Car Mode — Driver focused & eyes open",
                 }
             )
         if name == "car_drowsy":
@@ -917,6 +998,22 @@ class DriveGuardServer:
                 if path == "/api/state":
                     self._send_json(HTTPStatus.OK, parent.get_snapshot())
                     return
+                if path == "/api/camera/preview.jpg":
+                    if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Open the dashboard to view the camera"})
+                        return
+                    jpeg = parent.get_preview() if parent.get_preview else None
+                    if jpeg is None:
+                        self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Waiting for camera frames"})
+                        return
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(jpeg)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                    self.end_headers()
+                    self.wfile.write(jpeg)
+                    return
                 if path == "/api/events":
                     self._handle_sse()
                     return
@@ -929,6 +1026,9 @@ class DriveGuardServer:
 
                 if path == "/api/frame":
                     self._handle_frame_upload()
+                    return
+                if path == "/api/sos/location":
+                    self._handle_phone_location()
                     return
 
                 try:
@@ -963,6 +1063,27 @@ class DriveGuardServer:
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+            def _handle_phone_location(self) -> None:
+                host = self.headers.get("Host")
+                origin = self.headers.get("Origin")
+                if not isinstance(self.connection, ssl.SSLSocket) or not host or origin != f"https://{host}":
+                    self.close_connection = True
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Open the phone page over HTTPS"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < length <= 1024:
+                        self.close_connection = True
+                        raise ValueError("Invalid location payload size")
+                    expires_in_ms = parent._update_phone_location(self._read_json_body())
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                if expires_in_ms is None:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Another session is active or this session was stopped"})
+                    return
+                self._send_json(HTTPStatus.OK, {"ok": True, "expires_in_ms": expires_in_ms})
 
             def _handle_frame_upload(self) -> None:
                 length_raw = self.headers.get("Content-Length", "0")

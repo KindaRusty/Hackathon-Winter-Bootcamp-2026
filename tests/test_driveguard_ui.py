@@ -13,6 +13,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from driveguard_ui import DriveGuardServer, EmergencyLog, SOSNotifier
 
@@ -72,12 +73,62 @@ class DriveGuardUITests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["id"], record["id"])
 
+    def test_phone_location_is_fresh_private_and_revocable(self) -> None:
+        phone_server = DriveGuardServer(
+            host="127.0.0.1", port=0, https_port=0, notifier=self.notifier,
+            cert_dir=Path(self._tmpdir.name) / "location-certs", tick_interval=0.01,
+        )
+        phone_server.start(background=True)
+        self.addCleanup(phone_server.stop)
+        origin = f"https://127.0.0.1:{phone_server.actual_https_port}"
+        route = "/api/sos/location"
+        session = "55bde815-52eb-4473-a01d-0e5e6f498524"
+        fix = {"session": session, "latitude": 10.123456, "longitude": 106.123456,
+               "accuracy": 30, "timestamp": time.time() * 1000}
+
+        def post(payload, *, base=origin, header=origin):
+            request = urllib.request.Request(
+                base + route, data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json", "Origin": header},
+            )
+            try:
+                with urllib.request.urlopen(request, context=ssl._create_unverified_context(), timeout=3) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                return error.code
+
+        self.assertEqual(post(fix, base=f"http://127.0.0.1:{phone_server.actual_port}"), 403)
+        self.assertEqual(post(fix, header="https://example.org"), 403)
+        self.assertEqual(post({**fix, "latitude": 95}), 400)
+        self.assertEqual(post({**fix, "timestamp": fix["timestamp"] - 120000}), 400)
+        self.assertEqual(post(fix), 200)
+        self.assertEqual(post({**fix, "session": "4efeb763-1bb8-487e-81dd-89aee13ed8ce"}), 409)
+        self.assertNotIn("106.123456", json.dumps(phone_server.get_snapshot()))
+
+        with patch.object(self.notifier, "_send_telegram", return_value="sent") as send:
+            phone_server.start_crash_countdown(seconds=1)
+            deadline = time.monotonic() + 1
+            while send.call_count == 0 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            send.assert_called_once()
+            self.assertIn("https://www.google.com/maps?q=10.123456,106.123456", send.call_args.args[0])
+            phone_server.trigger_test_sos()
+            self.assertIn("[TEST]", send.call_args.args[0])
+            self.assertNotIn("106.123456", self.log_path.read_text(encoding="utf-8"))
+
+            with patch("driveguard_ui.server.time.monotonic", return_value=time.monotonic() + 61):
+                phone_server.trigger_test_sos()
+            self.assertIn("Current location unavailable", send.call_args.args[0])
+            self.assertEqual(post({"session": session, "clear": True}), 200)
+            self.assertEqual(post(fix), 409)
+            phone_server.trigger_test_sos()
+            self.assertIn("Current location unavailable", send.call_args.args[0])
     def test_2_http_pages_static_and_state_schema(self) -> None:
         for path, needle in [
             ("/", "DriveGuard Q"),
-            ("/phone", "I'M OK — CANCEL SOS"),
+            ("/phone", "I'm OK · Cancel SOS"),
             ("/static/app.js", "EventSource"),
-            ("/static/styles.css", "--accent"),
+            ("/static/styles.css", "--forest-ink"),
         ]:
             status, body = self._get(path)
             self.assertEqual(status, 200)
@@ -89,6 +140,18 @@ class DriveGuardUITests(unittest.TestCase):
         for key in ("state", "mode", "led_state", "countdown", "vision", "imu", "emergency_log"):
             self.assertIn(key, snap)
         self.assertFalse(snap["telegram_configured"])
+
+    def test_ui_distinguishes_sensor_reports_from_startup_defaults(self) -> None:
+        initial = self.server.get_snapshot()
+        self.assertFalse(initial["has_state"])
+        self.assertEqual(initial["sensor_fields"], {"vision": [], "imu": []})
+
+        partial = self.server.update_state({"state": "ALERT", "vision": {"confidence": 0.0}})
+        self.assertTrue(partial["has_state"])
+        self.assertEqual(partial["sensor_fields"], {"vision": ["confidence"], "imu": []})
+        self.server.update_state({"imu": {"connected": True, "g_live": 0.0}})
+        offline = self.server.update_state({"imu": {"connected": False}})
+        self.assertEqual(offline["sensor_fields"]["imu"], ["connected"])
 
     def test_3_static_path_traversal_blocked(self) -> None:
         with self.assertRaises(urllib.error.HTTPError) as ctx:
@@ -330,7 +393,7 @@ class DriveGuardUITests(unittest.TestCase):
     def test_11_imu_events_and_full_fusion_ui(self) -> None:
         status, html = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("view-full", html)
+        self.assertIn('name="scope" value="fusion" checked', html)
         self.assertIn('id="imu-card"', html)
 
         _, snap = self._post_json("/api/mock/scenario", {"scenario": "ninja_drowsy"})

@@ -73,6 +73,18 @@ class SOSNotifier:
         self.log = EmergencyLog(log_path=log_path)
         self.default_location = location
         self.timeout_seconds = timeout_seconds
+        # Real (non-test) Telegram alerts are rate-limited so a flapping crash detector
+        # cannot spam the chat. Test SOS sends always bypass the limit.
+        self.cooldown_seconds = self._env_cooldown()
+        self._last_real_send = 0.0
+        self._send_lock = threading.Lock()
+
+    @staticmethod
+    def _env_cooldown() -> float:
+        try:
+            return max(0.0, float(os.environ.get("DRIVEGUARD_TELEGRAM_COOLDOWN_S", "60")))
+        except ValueError:
+            return 60.0
 
     @staticmethod
     def _telegram_credentials() -> tuple[str, str]:
@@ -154,6 +166,17 @@ class SOSNotifier:
             "telegram_status": "pending",
         }
 
-        record["telegram_status"] = self._send_telegram(self._format_telegram_message(record))
+        telegram_record = {**record, "location": incident.get("phone_location") or record["location"]}
+        if is_test:
+            record["telegram_status"] = self._send_telegram(self._format_telegram_message(telegram_record))
+        else:
+            with self._send_lock:
+                wait = self.cooldown_seconds - (time.monotonic() - self._last_real_send)
+                if self._last_real_send and wait > 0:
+                    record["telegram_status"] = f"throttled: next alert in {int(wait) + 1}s"
+                else:
+                    record["telegram_status"] = self._send_telegram(self._format_telegram_message(telegram_record))
+                    if record["telegram_status"] == "sent":
+                        self._last_real_send = time.monotonic()
         self.log.append(record)
         return record
